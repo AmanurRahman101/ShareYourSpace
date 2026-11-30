@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ShareYourSpace — Commercial Space Marketplace, Bangladesh</title>
+  <meta name="description" content="Buy, rent or lease verified commercial spaces across Bangladesh — offices, retail, warehouses, land and coworking desks. Transparent pricing, local experts, bKash/Nagad/Rocket payments." />
+  <meta name="theme-color" content="#0A3B2C" />
+  <meta property="og:title" content="ShareYourSpace — Commercial Space Marketplace" />
+  <meta property="og:description" content="Verified offices, shops, warehouses and land across all 8 divisions of Bangladesh." />
+  <meta property="og:type" content="website" />
+  <meta name="twitter:card" content="summary" />
+  <link rel="stylesheet" href="assets/css/styles.css" />
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='24' fill='%230C6B4D'/><path d='M28 64 L50 34 L72 64' stroke='white' stroke-width='9' fill='none' stroke-linecap='round' stroke-linejoin='round'/></svg>" />
+</head>
+<body>
+  <a class="skip-link" href="#app">Skip to content</a>
+  <div class="grain" aria-hidden="true"></div>
+
+  <!-- announcement bar -->
+  <div class="announce">
+    <span><b>New</b> · Verified listings now live across all 8 divisions</span>
+    <a href="#/list" data-link>List your space free →</a>
+  </div>
+
+  <!-- ============ HEADER ============ -->
+  <header class="nav">
+    <div class="wrap nav-inner">
+      <a class="brand" href="#/" data-link aria-label="ShareYourSpace home">
+        <span class="mark">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 20 L12 6 L20 20" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M8 20 L12 13 L16 20" stroke="white" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" opacity=".6"/></svg>
+        </span>
+        ShareYourSpace
+      </a>
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#/" data-link data-nav="home">Discover</a>
+        <a href="#/listings" data-link data-nav="listings">Browse</a>
+        <a href="#/map" data-link data-nav="map">Map</a>
+        <a href="#/how" data-link data-nav="how">How it works</a>
+      </nav>
+      <div class="nav-right">
+        <div class="portal-switch" title="Switch portal">
+          <button data-portal="buyer" type="button" aria-label="Buyer portal"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/></svg>Buyer</button>
+          <button data-portal="seller" type="button" aria-label="Seller portal"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 9l2-5h14l2 5M4 9v11h16V9M9 20v-6h6v6"/></svg>Seller</button>
+        </div>
+        <div class="lang-toggle" title="Language">
+          <button class="on" data-lang="en" type="button">EN</button>
+          <button data-lang="bn" type="button">বাংলা</button>
+        </div>
+        <button class="save-count" id="savedBtn" title="Saved spaces" aria-label="Saved spaces">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1z"/></svg>
+          <span class="badge" id="savedBadge" style="display:none">0</span>
+        </button>
+        <a href="#/list" data-link class="btn btn-primary nav-cta">List your space</a>
+        <button class="save-count" id="menuBtn" aria-label="Open menu" aria-expanded="false" aria-controls="mobileMenu">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- mobile menu -->
+  <nav id="mobileMenu" aria-label="Mobile">
+    <a href="#/" data-link data-nav="home">Discover <span>→</span></a>
+    <a href="#/listings" data-link data-nav="listings">Browse spaces <span>→</span></a>
+    <a href="#/map" data-link data-nav="map">Map <span>→</span></a>
+    <a href="#/how" data-link data-nav="how">How it works <span>→</span></a>
+    <a href="#/saved" data-link>Shortlist <span>→</span></a>
+    <a href="#/buyer" data-link>Buyer dashboard <span>→</span></a>
+    <a href="#/seller" data-link>Seller dashboard <span>→</span></a>
+    <div class="mm-foot">
+      <a href="#/list" data-link class="btn btn-primary btn-lg" style="justify-content:center;">List your space</a>
+    </div>
+  </nav>
+
+  <!-- ============ MAIN ============ -->
+  <main id="app"></main>
+
+  <!-- ============ FOOTER ============ -->
+  <footer class="site">
+    <div class="wrap">
+      <div class="foot-grid">
+        <div>
+          <div class="foot-brand">ShareYourSpace</div>
+          <p class="foot-brand-sub">Bangladesh's marketplace for commercial real estate. Verified spaces, transparent pricing, local expertise.</p>
+          <div class="pay-tags" aria-label="Accepted payments">
+            <span class="pay-tag">bKash</span>
+            <span class="pay-tag">Nagad</span>
+            <span class="pay-tag">Rocket</span>
+          </div>
+        </div>
+        <div>
+          <h4>Marketplace</h4>
+          <a href="#/listings" data-link>Buy a space</a>
+          <a href="#/listings" data-link>Rent a space</a>
+          <a href="#/listings" data-link>Lease a space</a>
+          <a href="#/map" data-link>Explore map</a>
+        </div>
+        <div>
+          <h4>Your account</h4>
+          <a href="#/buyer" data-link>Buyer dashboard</a>
+          <a href="#/seller" data-link>Seller dashboard</a>
+          <a href="#/saved" data-link>Shortlist</a>
+          <a href="#/list" data-link>List a space</a>
+        </div>
+        <div>
+          <h4>Support</h4>
+          <a href="#/how" data-link>Help centre</a>
+          <a href="#/how" data-link>How it works</a>
+          <a href="#/how" data-link>Contact</a>
+          <a href="#/how" data-link>বাংলা</a>
+        </div>
+      </div>
+      <div class="foot-bottom">
+        <span>© 2026 ShareYourSpace. A prototype concept for Bangladesh.</span>
+        <div class="foot-legal">
+          <a href="#" data-legal="privacy">Privacy policy</a>
+          <a href="#" data-legal="terms">Terms of service</a>
+          <a href="#" data-legal="safety">Safety tips</a>
+        </div>
+        <span>Made with care in Dhaka · ঢাকা</span>
+      </div>
+    </div>
+  </footer>
+
+  <!-- ============ FILTER DRAWER ============ -->
+  <div class="drawer-scrim" id="drawerScrim"></div>
+  <aside class="drawer" id="drawer" aria-hidden="true" aria-label="Filters">
+    <div class="drawer-head">
+      <h3>Filters</h3>
+      <button class="save-count" id="drawerClose" aria-label="Close filters" style="width:38px;height:38px;">
+        <svg width="17" height="17" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.2" fill="none" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+      </button>
+    </div>
+    <div class="drawer-body" id="drawerBody"></div>
+    <div class="drawer-foot">
+      <button class="btn btn-ghost" id="clearFilters" style="flex:1;" type="button">Clear all</button>
+      <button class="btn btn-primary" id="applyFilters" style="flex:1.4;" type="button">Show spaces</button>
+    </div>
+  </aside>
+
+  <!-- ============ MODAL ============ -->
+  <div class="modal-scrim" id="modalScrim">
+    <div class="modal" id="modal" role="dialog" aria-modal="true"></div>
+  </div>
+
+  <!-- ============ TOASTS ============ -->
+  <div class="toast-wrap" id="toastWrap" aria-live="polite"></div>
+
+  <script src="assets/js/data.js"></script>
+  <script src="assets/js/utils.js"></script>
+  <script src="assets/js/store.js"></script>
+  <script src="assets/js/components.js"></script>
+  <script src="assets/js/views.js"></script>
+  <script src="assets/js/app.js"></script>
+</body>
+</html>
