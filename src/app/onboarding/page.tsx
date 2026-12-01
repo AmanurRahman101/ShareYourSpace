@@ -2,7 +2,7 @@
 
 import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import {
   ArrowRight,
   Briefcase,
@@ -78,7 +78,6 @@ function sanitizeNextPath(raw: string | null): string {
 }
 
 function OnboardingContent() {
-  const router = useRouter();
   const searchParams = useSearchParams();
   const { user, authLoading, refreshUser } = useApp();
 
@@ -159,10 +158,10 @@ function OnboardingContent() {
           Admin accounts proceed directly to the Operations Console or Dashboard.
         </p>
         <div className="mt-6 flex flex-wrap justify-center gap-3">
-          <Link href="/admin" className="btn-pill-primary px-6 py-3 text-sm">
+          <Link href="/admin" prefetch={false} className="btn-pill-primary px-6 py-3 text-sm">
             Open Admin Console
           </Link>
-          <Link href="/dashboard" className="btn-pill-secondary px-6 py-3 text-sm">
+          <Link href="/dashboard" prefetch={false} className="btn-pill-secondary px-6 py-3 text-sm">
             Go to Dashboard
           </Link>
         </div>
@@ -205,8 +204,7 @@ function OnboardingContent() {
       }
       await refreshUser();
       toast.success("Onboarding complete. Your workspace is ready.");
-      router.replace(nextPath);
-      router.refresh();
+      window.location.assign(nextPath);
     } catch {
       setErrorMsg("Network error while saving onboarding profile.");
     } finally {
@@ -235,6 +233,7 @@ function OnboardingContent() {
           {user.onboardingCompleted && (
             <Link
               href={nextPath}
+              prefetch={false}
               className="btn-pill-secondary px-4 py-2 text-xs"
             >
               Already configured &bull; Go to Dashboard
@@ -425,6 +424,7 @@ function OnboardingContent() {
           <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[var(--border)] pt-5">
             <Link
               href={nextPath}
+              prefetch={false}
               className="btn-pill-secondary px-5 py-2.5 text-sm"
             >
               Skip for now

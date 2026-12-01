@@ -1,6 +1,15 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { SESSION_COOKIE, verifySessionJwt } from "@/modules/auth/jwt";
 
+function redirectNoStore(url: URL, clearCookie = false) {
+  const response = NextResponse.redirect(url);
+  response.headers.set("Cache-Control", "no-store, must-revalidate");
+  if (clearCookie) {
+    response.cookies.delete(SESSION_COOKIE);
+  }
+  return response;
+}
+
 export async function middleware(request: NextRequest) {
   const { pathname, search } = request.nextUrl;
   const token = request.cookies.get(SESSION_COOKIE)?.value;
@@ -9,21 +18,19 @@ export async function middleware(request: NextRequest) {
   authUrl.searchParams.set("next", `${pathname}${search}`);
 
   if (!token) {
-    return NextResponse.redirect(authUrl);
+    return redirectNoStore(authUrl);
   }
 
   const payload = await verifySessionJwt(token);
   if (!payload) {
-    const response = NextResponse.redirect(authUrl);
-    response.cookies.delete(SESSION_COOKIE);
-    return response;
+    return redirectNoStore(authUrl, true);
   }
 
   if (
     (pathname === "/admin" || pathname.startsWith("/admin/")) &&
     payload.role !== "ADMIN"
   ) {
-    return NextResponse.redirect(authUrl);
+    return redirectNoStore(authUrl);
   }
 
   return NextResponse.next();

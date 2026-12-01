@@ -135,7 +135,6 @@ export function AuthDialog() {
     }
     if (currentIntent?.redirectTo) {
       router.replace(currentIntent.redirectTo);
-      router.refresh();
     }
   }
 

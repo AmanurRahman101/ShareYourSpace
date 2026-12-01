@@ -175,7 +175,6 @@ function AuthPageContent() {
       }
 
       router.replace(resolvePostAuthRoute(result.user, nextPath));
-      router.refresh();
     } finally {
       setBusy(false);
     }
@@ -274,7 +273,7 @@ function AuthPageContent() {
               </div>
             </div>
             <div className="flex flex-wrap gap-2.5">
-              <Link href="/dashboard" className="btn-pill-secondary px-4 py-2 text-xs">
+              <Link href="/dashboard" prefetch={false} className="btn-pill-secondary px-4 py-2 text-xs">
                 Go to Dashboard
               </Link>
               <button
@@ -305,6 +304,7 @@ function AuthPageContent() {
             <div className="flex flex-wrap gap-2.5">
               <Link
                 href={resolvePostAuthRoute(user, nextPath)}
+                prefetch={false}
                 className="btn-pill-primary px-4 py-2 text-xs"
               >
                 Continue to Workspace
@@ -358,7 +358,6 @@ function AuthPageContent() {
                             resolvePostAuthRoute(result.user, nextPath)
                           );
                         }
-                        router.refresh();
                       }
                     }}
                     className="pressable hover-lift group flex flex-col items-start rounded-[24px] border border-[var(--border)] bg-[var(--bg-card)] p-4 text-left disabled:opacity-60"

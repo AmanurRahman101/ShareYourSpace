@@ -165,6 +165,7 @@ export function Navbar() {
             <div className="hidden shrink-0 items-center gap-1.5 md:flex">
               <Link
                 href={user.role === "ADMIN" ? "/admin" : "/dashboard"}
+                prefetch={false}
                 className="pressable flex h-8 items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] pl-1.5 pr-2.5 text-[12.5px] font-medium text-[var(--fg)] hover:bg-[var(--border-strong)]"
               >
                 <span
@@ -180,6 +181,7 @@ export function Navbar() {
               </Link>
               <Link
                 href="/profile"
+                prefetch={false}
                 aria-label="Account profile and KYC"
                 title="Profile & KYC"
                 className="pressable hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg)] xl:flex"

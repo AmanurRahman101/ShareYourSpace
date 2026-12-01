@@ -22,8 +22,8 @@ export function Footer() {
             <Link href="/how-it-works" className="hover:text-[var(--fg)]">RAJUK Audit</Link>
             <Link href="/pricing" className="hover:text-[var(--fg)]">Pricing</Link>
             <Link href="/compare" className="hover:text-[var(--fg)]">Comparator</Link>
-            <Link href="/dashboard" className="hover:text-[var(--fg)]">Deal Rooms</Link>
-            <Link href="/admin" className="hover:text-[var(--fg)]">Admin</Link>
+            <Link href="/dashboard" prefetch={false} className="hover:text-[var(--fg)]">Deal Rooms</Link>
+            <Link href="/admin" prefetch={false} className="hover:text-[var(--fg)]">Admin</Link>
           </div>
 
           <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-[var(--fg-muted)]">
