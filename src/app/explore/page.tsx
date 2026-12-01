@@ -1,0 +1,407 @@
+"use client";
+
+import React, { Suspense, useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import {
+  MagnifyingGlass,
+  MapTrifold,
+  SquaresFour,
+  SplitHorizontal,
+  SealCheck,
+  FireExtinguisher,
+  Train,
+  Lightning,
+  SlidersHorizontal,
+  ArrowCounterClockwise,
+} from "@phosphor-icons/react";
+import { SpaceCard, type SpaceCardItem } from "@/components/spaces/SpaceCard";
+import { InteractiveCommercialMap } from "@/components/map/InteractiveCommercialMap";
+import { useApp } from "@/components/providers/AppProvider";
+import { DICT } from "@/modules/i18n/format";
+import { cn } from "@/lib/utils";
+
+const TX_OPTIONS = ["ALL", "LEASE", "RENT", "BUY", "SHARE", "JV"] as const;
+const CAT_OPTIONS = ["ALL", "OFFICE", "RETAIL", "WAREHOUSE", "INDUSTRIAL", "COWORKING", "LAND"] as const;
+const CITY_OPTIONS = ["ALL", "Dhaka", "Gazipur", "Narayanganj", "Chattogram", "Sylhet"] as const;
+
+function ExploreContent() {
+  const searchParams = useSearchParams();
+  const { locale, areaUnit, setAreaUnit } = useApp();
+  const t = DICT[locale];
+
+  const [q, setQ] = useState(searchParams.get("q") || "");
+  const [tx, setTx] = useState(searchParams.get("tx") || "ALL");
+  const [category, setCategory] = useState(searchParams.get("category") || "ALL");
+  const [city, setCity] = useState(searchParams.get("city") || "ALL");
+  const [zone, setZone] = useState(searchParams.get("zone") || "");
+  const [verifiedOnly, setVerifiedOnly] = useState(searchParams.get("verified") === "true");
+  const [fireOnly, setFireOnly] = useState(false);
+  const [nearMrt, setNearMrt] = useState(false);
+  const [minKva, setMinKva] = useState(0);
+  const [sort, setSort] = useState("featured");
+  const [viewMode, setViewMode] = useState<"split" | "grid" | "map">("split");
+
+  const [spaces, setSpaces] = useState<SpaceCardItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [hoveredId, setHoveredId] = useState<string | null>(null);
+
+  const loadSpaces = useCallback(async () => {
+    setLoading(true);
+    try {
+      const p = new URLSearchParams();
+      if (q.trim()) p.set("q", q.trim());
+      if (tx !== "ALL") p.set("tx", tx);
+      if (category !== "ALL") p.set("category", category);
+      if (city !== "ALL") p.set("city", city);
+      if (zone.trim()) p.set("zone", zone.trim());
+      if (verifiedOnly) p.set("verified", "true");
+      if (fireOnly) p.set("fireNoc", "true");
+      if (nearMrt) p.set("nearMrt", "true");
+      if (minKva > 0) p.set("minKva", String(minKva));
+      p.set("sort", sort);
+
+      const res = await fetch(`/api/spaces?${p.toString()}`, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setSpaces(data.spaces || []);
+      }
+    } finally {
+      setLoading(false);
+    }
+  }, [q, tx, category, city, zone, verifiedOnly, fireOnly, nearMrt, minKva, sort]);
+
+  useEffect(() => {
+    const timer = setTimeout(loadSpaces, 160);
+    return () => clearTimeout(timer);
+  }, [loadSpaces]);
+
+  function resetAll() {
+    setQ("");
+    setTx("ALL");
+    setCategory("ALL");
+    setCity("ALL");
+    setZone("");
+    setVerifiedOnly(false);
+    setFireOnly(false);
+    setNearMrt(false);
+    setMinKva(0);
+    setSort("featured");
+  }
+
+  return (
+    <div className="flex min-h-[calc(100dvh-68px)] flex-col bg-[var(--bg)]">
+      {/* Sticky Minimalist Gallery Filter Bar */}
+      <div className="sticky top-[68px] z-30 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] backdrop-blur-xl">
+        <div className="mx-auto max-w-[1440px] space-y-3 px-4 py-3.5 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Search Pill */}
+            <div className="relative min-w-[220px] flex-1">
+              <MagnifyingGlass
+                size={15}
+                className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]"
+              />
+              <input
+                type="search"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Search Gulshan, Motijheel MRT, Gazipur warehouse..."
+                className="h-10 w-full rounded-full border border-transparent bg-[var(--bg-subtle)] pl-9 pr-4 text-sm text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:border-[var(--fg)] focus:bg-[var(--bg-elevated)] focus:outline-none"
+              />
+            </div>
+
+            <select
+              aria-label="Transaction mode"
+              value={tx}
+              onChange={(e) => setTx(e.target.value)}
+              className="h-10 rounded-full border border-transparent bg-[var(--bg-subtle)] px-4 text-xs font-medium leading-normal text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
+            >
+              {TX_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {t.tx[opt]}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="Space category"
+              value={category}
+              onChange={(e) => setCategory(e.target.value)}
+              className="h-10 rounded-full border border-transparent bg-[var(--bg-subtle)] px-4 text-xs font-medium leading-normal text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
+            >
+              {CAT_OPTIONS.map((opt) => (
+                <option key={opt} value={opt}>
+                  {t.cat[opt]}
+                </option>
+              ))}
+            </select>
+
+            <select
+              aria-label="City"
+              value={city}
+              onChange={(e) => setCity(e.target.value)}
+              className="h-10 rounded-full border border-transparent bg-[var(--bg-subtle)] px-4 text-xs font-medium leading-normal text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
+            >
+              {CITY_OPTIONS.map((c) => (
+                <option key={c} value={c}>
+                  {c === "ALL" ? "All Cities" : c}
+                </option>
+              ))}
+            </select>
+
+            {/* Area Unit Switch */}
+            <div className="flex h-10 items-center rounded-full bg-[var(--bg-subtle)] p-1">
+              <button
+                type="button"
+                onClick={() => setAreaUnit("SQFT")}
+                className={cn(
+                  "pressable rounded-full px-3 py-1 text-xs font-medium",
+                  areaUnit === "SQFT"
+                    ? "bg-[var(--cta)] text-[var(--cta-fg)]"
+                    : "text-[var(--fg-muted)]"
+                )}
+              >
+                Sqft
+              </button>
+              <button
+                type="button"
+                onClick={() => setAreaUnit("KATHA")}
+                className={cn(
+                  "pressable rounded-full px-3 py-1 text-xs font-medium",
+                  areaUnit === "KATHA"
+                    ? "bg-[var(--cta)] text-[var(--cta-fg)]"
+                    : "text-[var(--fg-muted)]"
+                )}
+              >
+                Katha
+              </button>
+            </div>
+
+            {/* View Mode Switcher */}
+            <div className="ml-auto hidden h-10 items-center rounded-full bg-[var(--bg-subtle)] p-1 lg:flex">
+              <button
+                type="button"
+                onClick={() => setViewMode("split")}
+                className={cn(
+                  "pressable inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
+                  viewMode === "split"
+                    ? "bg-[var(--cta)] text-[var(--cta-fg)]"
+                    : "text-[var(--fg-muted)]"
+                )}
+              >
+                <SplitHorizontal size={14} />
+                Split
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("grid")}
+                className={cn(
+                  "pressable inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
+                  viewMode === "grid"
+                    ? "bg-[var(--cta)] text-[var(--cta-fg)]"
+                    : "text-[var(--fg-muted)]"
+                )}
+              >
+                <SquaresFour size={14} />
+                Grid
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("map")}
+                className={cn(
+                  "pressable inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
+                  viewMode === "map"
+                    ? "bg-[var(--cta)] text-[var(--cta-fg)]"
+                    : "text-[var(--fg-muted)]"
+                )}
+              >
+                <MapTrifold size={14} />
+                Map
+              </button>
+            </div>
+          </div>
+
+          {/* Compliance & Infrastructure Filter Chips */}
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <span className="inline-flex items-center gap-1 font-medium text-[var(--fg-subtle)]">
+              <SlidersHorizontal size={13} />
+              Filters:
+            </span>
+            <button
+              type="button"
+              onClick={() => setVerifiedOnly((v) => !v)}
+              className={cn(
+                "pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium",
+                verifiedOnly
+                  ? "border-[var(--cta)] bg-[var(--cta)] text-[var(--cta-fg)]"
+                  : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+              )}
+            >
+              <SealCheck size={13} weight={verifiedOnly ? "fill" : "regular"} />
+              SYS Verified Only
+            </button>
+            <button
+              type="button"
+              onClick={() => setFireOnly((v) => !v)}
+              className={cn(
+                "pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium",
+                fireOnly
+                  ? "border-[var(--cta)] bg-[var(--cta)] text-[var(--cta-fg)]"
+                  : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+              )}
+            >
+              <FireExtinguisher size={13} />
+              Fire NOC
+            </button>
+            <button
+              type="button"
+              onClick={() => setNearMrt((v) => !v)}
+              className={cn(
+                "pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium",
+                nearMrt
+                  ? "border-[var(--cta)] bg-[var(--cta)] text-[var(--cta-fg)]"
+                  : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+              )}
+            >
+              <Train size={13} />
+              Near MRT (&le;1 km)
+            </button>
+            <button
+              type="button"
+              onClick={() => setMinKva((v) => (v === 500 ? 0 : 500))}
+              className={cn(
+                "pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium",
+                minKva >= 500
+                  ? "border-[var(--cta)] bg-[var(--cta)] text-[var(--cta-fg)]"
+                  : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+              )}
+            >
+              <Lightning size={13} />
+              500+ KVA Power
+            </button>
+
+            {zone && (
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--champagne-soft)] px-3 py-1.5 font-medium text-[var(--champagne)]">
+                Zone: {zone}
+                <button type="button" onClick={() => setZone("")} className="underline">
+                  Clear
+                </button>
+              </span>
+            )}
+
+            <div className="ml-auto flex items-center gap-2.5">
+              <span className="tabular text-[var(--fg-muted)]">
+                {loading ? "Loading..." : `${spaces.length} spaces`}
+              </span>
+              <select
+                aria-label="Sort listings"
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+                className="rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--fg)]"
+              >
+                <option value="featured">Sort: Featured &amp; Verified</option>
+                <option value="price_asc">Price: Low to High</option>
+                <option value="price_desc">Price: High to Low</option>
+                <option value="area_desc">Largest Area First</option>
+                <option value="yield_desc">Highest Est. Yield</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main Split-Pane / Grid / Full-Map Surface */}
+      <div className="mx-auto flex w-full max-w-[1440px] flex-1">
+        {viewMode !== "map" && (
+          <div
+            className={cn(
+              "p-4 sm:p-6",
+              viewMode === "split" ? "w-full lg:w-[56%]" : "w-full"
+            )}
+          >
+            {loading ? (
+              <div
+                className={cn(
+                  "grid gap-6",
+                  viewMode === "split"
+                    ? "grid-cols-1 md:grid-cols-2"
+                    : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+                )}
+              >
+                {Array.from({ length: 6 }).map((_, i) => (
+                  <div
+                    key={i}
+                    className="h-[310px] animate-pulse rounded-[22px] bg-[var(--bg-card)]"
+                  />
+                ))}
+              </div>
+            ) : spaces.length === 0 ? (
+              <div className="flex flex-col items-center justify-center rounded-[28px] bg-[var(--bg-card)] px-6 py-20 text-center">
+                <h2 className="text-xl font-normal text-[var(--fg)]">
+                  No commercial spaces match these exact filters.
+                </h2>
+                <p className="mt-2 max-w-md text-sm text-[var(--fg-muted)]">
+                  Clear the MRT distance, KVA threshold, or city constraint to broaden results across Bangladesh.
+                </p>
+                <button
+                  type="button"
+                  onClick={resetAll}
+                  className="btn-pill-primary mt-6 px-5 py-2.5 text-xs font-medium"
+                >
+                  <ArrowCounterClockwise size={15} weight="bold" />
+                  Reset All Filters
+                </button>
+              </div>
+            ) : (
+              <div
+                className={cn(
+                  "grid gap-x-6 gap-y-8",
+                  viewMode === "split"
+                    ? "grid-cols-1 md:grid-cols-2"
+                    : "grid-cols-1 sm:grid-cols-2 lg:grid-cols-3"
+                )}
+              >
+                {spaces.map((sp) => (
+                  <SpaceCard
+                    key={sp.id}
+                    space={sp}
+                    highlighted={hoveredId === sp.id}
+                    onHover={setHoveredId}
+                  />
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {viewMode !== "grid" && (
+          <div
+            className={cn(
+              viewMode === "split"
+                ? "sticky top-[180px] hidden h-[calc(100dvh-180px)] w-[44%] border-l border-[var(--border)] lg:block"
+                : "h-[calc(100dvh-180px)] w-full"
+            )}
+          >
+            <InteractiveCommercialMap
+              spaces={spaces}
+              hoveredSpaceId={hoveredId}
+            />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export default function ExplorePage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="flex min-h-[60vh] items-center justify-center text-sm text-[var(--fg-muted)]">
+          Loading commercial inventory...
+        </div>
+      }
+    >
+      <ExploreContent />
+    </Suspense>
+  );
+}
