@@ -122,6 +122,8 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
     compareIds,
     toggleCompare,
     openCheckout,
+    openAuthModal,
+    platformSettings,
   } = useApp();
 
   const [activeImage, setActiveImage] = useState(space.heroImage);
@@ -138,13 +140,15 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
   const [openingDeal, setOpeningDeal] = useState(false);
   const reduce = useReducedMotion();
 
+  const usdRate = platformSettings.usd_exchange_rate;
+
   const fmtExact = useCallback(
-    (n: number) => formatMoney(n, currency, locale, false),
-    [currency, locale]
+    (n: number) => formatMoney(n, currency, locale, false, usdRate),
+    [currency, locale, usdRate]
   );
   const fmtCompact = useCallback(
-    (n: number) => formatMoney(n, currency, locale, true),
-    [currency, locale]
+    (n: number) => formatMoney(n, currency, locale, true, usdRate),
+    [currency, locale, usdRate]
   );
 
   const isOwner = user?.id === space.ownerId;
@@ -168,13 +172,11 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
     [space, requestedSqft, customAdvance, activeUnit]
   );
 
-  async function handleStartDeal(withViewing: boolean) {
-    if (!user) {
-      toast.info("Sign in (or click a Demo Persona) to open a live Deal Room.");
-      router.push("/auth");
-      return;
-    }
-    if (isOwner) {
+  async function executeStartDeal(
+    withViewing: boolean,
+    actorId: string
+  ) {
+    if (actorId === space.ownerId) {
       router.push("/dashboard");
       return;
     }
@@ -206,6 +208,22 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
     } finally {
       setOpeningDeal(false);
     }
+  }
+
+  async function handleStartDeal(withViewing: boolean) {
+    if (!user) {
+      openAuthModal({
+        mode: "login",
+        title: withViewing ? "Sign in to schedule a viewing" : "Sign in to open a Deal Room",
+        description:
+          "Sign in or register to submit your Letter of Intent and unlock the property document vault immediately.",
+        pendingAction: async (loggedInUser) => {
+          await executeStartDeal(withViewing, loggedInUser.id);
+        },
+      });
+      return;
+    }
+    await executeStartDeal(withViewing, user.id);
   }
 
   const displayTitle = (locale === "bn" ? space.titleBn : space.title).replace(/\s*—\s*/g, ", ");

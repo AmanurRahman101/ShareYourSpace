@@ -1,25 +1,53 @@
 import { NextResponse } from "next/server";
 import { asc, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
 import { deals, dealMessages, spaces, users, payments } from "@/db/schema";
-import { getCurrentUser } from "@/modules/auth/session";
+import { DomainError } from "@/lib/errors";
+import { jsonError, parseBody, requireUser } from "@/modules/auth/guards";
 import { transitionDeal } from "@/modules/deals/engine";
 import { safeJsonParse } from "@/lib/utils";
+
+const dealTransitionSchema = z.object({
+  action: z.enum([
+    "SCHEDULE_VIEWING",
+    "SIGN_NDA",
+    "SUBMIT_LOI",
+    "COUNTER_OFFER",
+    "ACCEPT_OFFER",
+    "CLOSE_DEAL",
+    "CANCEL_DEAL",
+    "SEND_MESSAGE",
+  ]),
+  viewingDate: z.string().trim().max(80).optional(),
+  viewingType: z.enum(["IN_PERSON", "VIRTUAL_360"]).optional(),
+  ndaSignerName: z.string().trim().max(160).optional(),
+  requestedSqft: z.number().finite().positive().optional(),
+  selectedUnitLabel: z.string().trim().max(160).optional(),
+  offeredPriceBdt: z.number().finite().positive().optional(),
+  offeredAdvanceMonths: z.number().finite().min(0).optional(),
+  proposedTermMonths: z.number().finite().min(0).optional(),
+  rentFreeFitoutDays: z.number().finite().min(0).optional(),
+  message: z.string().trim().max(2000).optional(),
+});
 
 export async function GET(
   _request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Please sign in to view this Deal Room." }, { status: 401 });
-    }
+    const auth = await requireUser();
+    if (auth.error) return auth.error;
+    const user = auth.user;
 
     const { id } = await context.params;
-    const [deal] = await db.select().from(deals).where(eq(deals.id, id)).limit(1);
+    const [deal] = await db
+      .select()
+      .from(deals)
+      .where(eq(deals.id, id))
+      .limit(1);
     if (!deal) {
-      return NextResponse.json({ error: "Deal Room not found." }, { status: 404 });
+      return jsonError("Deal Room not found.", 404);
     }
 
     if (
@@ -27,12 +55,40 @@ export async function GET(
       user.id !== deal.buyerId &&
       user.id !== deal.sellerId
     ) {
-      return NextResponse.json({ error: "Access denied to this Deal Room." }, { status: 403 });
+      return jsonError("Access denied to this Deal Room.", 403);
     }
 
-    const [space] = await db.select().from(spaces).where(eq(spaces.id, deal.spaceId)).limit(1);
-    const [buyer] = await db.select().from(users).where(eq(users.id, deal.buyerId)).limit(1);
-    const [seller] = await db.select().from(users).where(eq(users.id, deal.sellerId)).limit(1);
+    const [space] = await db
+      .select()
+      .from(spaces)
+      .where(eq(spaces.id, deal.spaceId))
+      .limit(1);
+    const [buyer] = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        phone: users.phone,
+        companyName: users.companyName,
+        nidVerified: users.nidVerified,
+        avatarColor: users.avatarColor,
+      })
+      .from(users)
+      .where(eq(users.id, deal.buyerId))
+      .limit(1);
+    const [seller] = await db
+      .select({
+        id: users.id,
+        name: users.name,
+        email: users.email,
+        phone: users.phone,
+        companyName: users.companyName,
+        nidVerified: users.nidVerified,
+        avatarColor: users.avatarColor,
+      })
+      .from(users)
+      .where(eq(users.id, deal.sellerId))
+      .limit(1);
     const messages = await db
       .select()
       .from(dealMessages)
@@ -52,28 +108,8 @@ export async function GET(
             floorUnits: safeJsonParse(space.floorUnitsJson, []),
           }
         : null,
-      buyer: buyer
-        ? {
-            id: buyer.id,
-            name: buyer.name,
-            email: buyer.email,
-            phone: buyer.phone,
-            companyName: buyer.companyName,
-            nidVerified: buyer.nidVerified,
-            avatarColor: buyer.avatarColor,
-          }
-        : null,
-      seller: seller
-        ? {
-            id: seller.id,
-            name: seller.name,
-            email: seller.email,
-            phone: seller.phone,
-            companyName: seller.companyName,
-            nidVerified: seller.nidVerified,
-            avatarColor: seller.avatarColor,
-          }
-        : null,
+      buyer: buyer ?? null,
+      seller: seller ?? null,
       messages: messages.map((m) => ({
         ...m,
         metadata: safeJsonParse(m.metadataJson, null),
@@ -82,7 +118,7 @@ export async function GET(
     });
   } catch (err) {
     console.error("GET /api/deals/[id] error:", err);
-    return NextResponse.json({ error: "Failed to load deal room." }, { status: 500 });
+    return jsonError("Failed to load deal room.", 500);
   }
 }
 
@@ -91,16 +127,21 @@ export async function POST(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-    }
+    const auth = await requireUser();
+    if (auth.error) return auth.error;
+    const user = auth.user;
+
     const { id } = await context.params;
-    const body = await request.json();
-    const updated = await transitionDeal(id, user, body);
+    const parsed = await parseBody(request, dealTransitionSchema);
+    if (parsed.error) return parsed.error;
+
+    const updated = await transitionDeal(id, user, parsed.data);
     return NextResponse.json({ deal: updated });
   } catch (err) {
+    if (err instanceof DomainError) {
+      return jsonError(err.message, err.status);
+    }
     const msg = err instanceof Error ? err.message : "Action failed.";
-    return NextResponse.json({ error: msg }, { status: 400 });
+    return jsonError(msg, 400);
   }
 }

@@ -1,9 +1,35 @@
 import { NextResponse } from "next/server";
 import { eq, or, sql } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
 import { spaces, users } from "@/db/schema";
+import { jsonError, requireUser } from "@/modules/auth/guards";
 import { getCurrentUser } from "@/modules/auth/session";
 import { safeJsonParse } from "@/lib/utils";
+
+const ADMIN_ONLY_SPACE_KEYS = new Set([
+  "verificationStatus",
+  "verificationNotes",
+  "boostTier",
+  "fireNocVerified",
+  "difeCompliant",
+  "verifiedBy",
+  "verifiedAt",
+]);
+
+const patchSpaceSchema = z.object({
+  status: z.enum(["ACTIVE", "UNDER_OFFER", "LEASED", "SOLD", "ARCHIVED"]).optional(),
+  priceAmountBdt: z.number().finite().positive().optional(),
+  availableAreaSqft: z.number().int().min(0).optional(),
+  negotiable: z.boolean().optional(),
+  verificationStatus: z
+    .enum(["UNVERIFIED", "PENDING_AUDIT", "VERIFIED", "REJECTED"])
+    .optional(),
+  verificationNotes: z.string().trim().max(1000).nullable().optional(),
+  boostTier: z.enum(["STANDARD", "FEATURED", "SIGNATURE"]).optional(),
+  fireNocVerified: z.boolean().optional(),
+  difeCompliant: z.boolean().optional(),
+});
 
 export async function GET(
   _request: Request,
@@ -20,7 +46,6 @@ export async function GET(
           companyName: users.companyName,
           role: users.role,
           phone: users.phone,
-          email: users.email,
           nidVerified: users.nidVerified,
           avatarColor: users.avatarColor,
           subscriptionTier: users.subscriptionTier,
@@ -33,10 +58,20 @@ export async function GET(
       .limit(1);
 
     if (!row) {
-      return NextResponse.json({ error: "Commercial space not found." }, { status: 404 });
+      return jsonError("Commercial space not found.", 404);
     }
 
-    // Increment view counter asynchronously
+    if (row.space.status === "ARCHIVED") {
+      const currentUser = await getCurrentUser();
+      if (
+        !currentUser ||
+        (currentUser.role !== "ADMIN" && currentUser.id !== row.space.ownerId)
+      ) {
+        return jsonError("Commercial space not found.", 404);
+      }
+    }
+
+    // Increment view counter
     await db
       .update(spaces)
       .set({ viewsCount: sql`${spaces.viewsCount} + 1` })
@@ -47,14 +82,16 @@ export async function GET(
         ...row.space,
         amenities: safeJsonParse<string[]>(row.space.amenitiesJson, []),
         floorUnits: safeJsonParse(row.space.floorUnitsJson, []),
-        gallery: safeJsonParse<string[]>(row.space.galleryJson, [row.space.heroImage]),
+        gallery: safeJsonParse<string[]>(row.space.galleryJson, [
+          row.space.heroImage,
+        ]),
         documents: safeJsonParse(row.space.documentsJson, []),
         owner: row.owner,
       },
     });
   } catch (err) {
     console.error("GET /api/spaces/[id] error:", err);
-    return NextResponse.json({ error: "Failed to load space." }, { status: 500 });
+    return jsonError("Failed to load space.", 500);
   }
 }
 
@@ -63,36 +100,118 @@ export async function PATCH(
   context: { params: Promise<{ id: string }> }
 ) {
   try {
-    const user = await getCurrentUser();
-    if (!user) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    const auth = await requireUser();
+    if (auth.error) return auth.error;
+    const user = auth.user;
 
     const { id } = await context.params;
-    const [existing] = await db.select().from(spaces).where(eq(spaces.id, id)).limit(1);
-    if (!existing) return NextResponse.json({ error: "Space not found" }, { status: 404 });
+    const [existing] = await db
+      .select()
+      .from(spaces)
+      .where(eq(spaces.id, id))
+      .limit(1);
+    if (!existing) {
+      return jsonError("Commercial space not found.", 404);
+    }
 
     if (existing.ownerId !== user.id && user.role !== "ADMIN") {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+      return jsonError("Forbidden: you cannot modify this listing.", 403);
     }
 
-    const body = await request.json();
-    const updates: Record<string, unknown> = { updatedAt: new Date().toISOString() };
-    const allowedOwnerFields = ["status", "priceAmountBdt", "availableAreaSqft", "negotiable"];
-    const allowedAdminFields = ["verificationStatus", "verificationNotes", "boostTier", "fireNocVerified", "difeCompliant"];
-
-    for (const k of allowedOwnerFields) {
-      if (body[k] !== undefined) updates[k] = body[k];
+    let rawBody: unknown;
+    try {
+      rawBody = await request.json();
+    } catch {
+      return jsonError("Invalid JSON request body.", 400);
     }
-    if (user.role === "ADMIN") {
-      for (const k of allowedAdminFields) {
-        if (body[k] !== undefined) updates[k] = body[k];
+
+    if (!rawBody || typeof rawBody !== "object" || Array.isArray(rawBody)) {
+      return jsonError("Request body must be a JSON object.", 400);
+    }
+
+    const bodyRecord = rawBody as Record<string, unknown>;
+    if (user.role !== "ADMIN") {
+      for (const key of Object.keys(bodyRecord)) {
+        if (ADMIN_ONLY_SPACE_KEYS.has(key) && bodyRecord[key] !== undefined) {
+          return jsonError(
+            "Admin privileges required to modify verification or boost fields.",
+            403
+          );
+        }
       }
     }
 
+    const parsed = patchSpaceSchema.safeParse(rawBody);
+    if (!parsed.success) {
+      return jsonError(
+        parsed.error.issues[0]?.message || "Invalid space update payload.",
+        400,
+        {
+          details: parsed.error.issues.map((issue) => ({
+            path: issue.path.join("."),
+            message: issue.message,
+          })),
+        }
+      );
+    }
+
+    const data = parsed.data;
+    if (
+      data.availableAreaSqft !== undefined &&
+      data.availableAreaSqft > existing.totalAreaSqft
+    ) {
+      return jsonError(
+        `Available area cannot exceed total area (${existing.totalAreaSqft} sqft).`,
+        400
+      );
+    }
+
+    const now = new Date().toISOString();
+    const updates: Record<string, unknown> = {};
+
+    if (data.status !== undefined) updates.status = data.status;
+    if (data.priceAmountBdt !== undefined)
+      updates.priceAmountBdt = data.priceAmountBdt;
+    if (data.availableAreaSqft !== undefined)
+      updates.availableAreaSqft = data.availableAreaSqft;
+    if (data.negotiable !== undefined) updates.negotiable = data.negotiable;
+
+    if (user.role === "ADMIN") {
+      if (data.verificationStatus !== undefined) {
+        updates.verificationStatus = data.verificationStatus;
+        if (
+          data.verificationStatus === "VERIFIED" ||
+          data.verificationStatus === "REJECTED"
+        ) {
+          updates.verifiedBy = user.id;
+          updates.verifiedAt = now;
+        }
+      }
+      if (data.verificationNotes !== undefined)
+        updates.verificationNotes = data.verificationNotes;
+      if (data.boostTier !== undefined) updates.boostTier = data.boostTier;
+      if (data.fireNocVerified !== undefined)
+        updates.fireNocVerified = data.fireNocVerified;
+      if (data.difeCompliant !== undefined)
+        updates.difeCompliant = data.difeCompliant;
+    }
+
+    if (Object.keys(updates).length === 0) {
+      return jsonError("No valid fields provided to update.", 400);
+    }
+
+    updates.updatedAt = now;
+
     await db.update(spaces).set(updates).where(eq(spaces.id, id));
-    const [updated] = await db.select().from(spaces).where(eq(spaces.id, id)).limit(1);
+    const [updated] = await db
+      .select()
+      .from(spaces)
+      .where(eq(spaces.id, id))
+      .limit(1);
+
     return NextResponse.json({ space: updated });
   } catch (err) {
     console.error("PATCH /api/spaces/[id] error:", err);
-    return NextResponse.json({ error: "Update failed." }, { status: 500 });
+    return jsonError("Update failed.", 500);
   }
 }

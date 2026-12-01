@@ -27,15 +27,15 @@ export default function MapCommandPage() {
       <InteractiveCommercialMap spaces={spaces} initialZoom={11.8} />
 
       {/* Bottom Floating Transaction Filter Strip */}
-      <div className="pointer-events-none absolute bottom-5 left-1/2 z-10 -translate-x-1/2">
-        <div className="cosmos-glass pointer-events-auto flex items-center gap-1 rounded-full p-1.5 shadow-2xl">
+      <div className="pointer-events-none absolute inset-x-3 bottom-4 z-10 flex justify-center">
+        <div className="cosmos-glass pointer-events-auto flex max-w-full items-center gap-1 overflow-x-auto rounded-full p-1.5 shadow-2xl [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
           {MODES.map((m) => (
             <button
               key={m}
               type="button"
               onClick={() => setTx(m)}
               className={cn(
-                "pressable rounded-full px-3.5 py-1.5 text-xs font-medium",
+                "pressable shrink-0 whitespace-nowrap rounded-full px-2.5 py-1.5 text-xs font-medium sm:px-3.5",
                 tx === m
                   ? "bg-[var(--cta)] text-[var(--cta-fg)]"
                   : "text-[var(--fg-muted)] hover:text-[var(--fg)]"
@@ -46,7 +46,7 @@ export default function MapCommandPage() {
           ))}
           <Link
             href="/explore"
-            className="pressable ml-1 inline-flex items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-3.5 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--border-strong)]"
+            className="pressable ml-0.5 inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--bg-subtle)] px-3 py-1.5 text-xs font-medium text-[var(--fg)] hover:bg-[var(--border-strong)] sm:ml-1 sm:px-3.5"
           >
             <ListBullets size={14} />
             Split List

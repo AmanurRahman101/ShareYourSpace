@@ -9,9 +9,23 @@ export const users = sqliteTable("users", {
   role: text("role", { enum: ["BUYER", "SELLER", "BROKER", "ADMIN"] })
     .notNull()
     .default("BUYER"),
+  status: text("status", { enum: ["ACTIVE", "SUSPENDED"] })
+    .notNull()
+    .default("ACTIVE"),
   companyName: text("company_name"),
   tradeLicenseNo: text("trade_license_no"),
+  nidNumber: text("nid_number"),
   nidVerified: integer("nid_verified", { mode: "boolean" }).notNull().default(false),
+  kycStatus: text("kyc_status", {
+    enum: ["UNSUBMITTED", "PENDING", "VERIFIED", "REJECTED"],
+  })
+    .notNull()
+    .default("UNSUBMITTED"),
+  kycNotes: text("kyc_notes"),
+  onboardingCompleted: integer("onboarding_completed", { mode: "boolean" })
+    .notNull()
+    .default(false),
+  tokenVersion: integer("token_version").notNull().default(1),
   subscriptionTier: text("subscription_tier", {
     enum: ["FREE", "GROWTH_BROKER", "DEVELOPER_PRO"],
   })
@@ -19,6 +33,19 @@ export const users = sqliteTable("users", {
     .default("FREE"),
   avatarColor: text("avatar_color").notNull().default("#059669"),
   bio: text("bio"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at"),
+  lastLoginAt: text("last_login_at"),
+});
+
+export const passwordResetTokens = sqliteTable("password_reset_tokens", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  tokenHash: text("token_hash").notNull().unique(),
+  expiresAt: text("expires_at").notNull(),
+  usedAt: text("used_at"),
   createdAt: text("created_at").notNull(),
 });
 
@@ -95,11 +122,13 @@ export const spaces = sqliteTable("spaces", {
     .notNull()
     .default(true),
   verificationStatus: text("verification_status", {
-    enum: ["UNVERIFIED", "PENDING_AUDIT", "VERIFIED"],
+    enum: ["UNVERIFIED", "PENDING_AUDIT", "VERIFIED", "REJECTED"],
   })
     .notNull()
     .default("UNVERIFIED"),
   verificationNotes: text("verification_notes"),
+  verifiedBy: text("verified_by").references(() => users.id),
+  verifiedAt: text("verified_at"),
   boostTier: text("boost_tier", {
     enum: ["STANDARD", "FEATURED", "SIGNATURE"],
   })
@@ -172,6 +201,12 @@ export const deals = sqliteTable("deals", {
   ndaSignerName: text("nda_signer_name"),
   escrowAmountBdt: real("escrow_amount_bdt").notNull().default(0),
   platformFeeBdt: real("platform_fee_bdt").notNull().default(0),
+  escrowStatus: text("escrow_status", {
+    enum: ["NONE", "HELD", "RELEASED", "REFUNDED"],
+  })
+    .notNull()
+    .default("NONE"),
+  escrowReleasedAt: text("escrow_released_at"),
   notes: text("notes"),
   createdAt: text("created_at").notNull(),
   updatedAt: text("updated_at").notNull(),
@@ -221,8 +256,27 @@ export const payments = sqliteTable("payments", {
   status: text("status", { enum: ["PENDING", "COMPLETED", "REFUNDED"] })
     .notNull()
     .default("COMPLETED"),
+  payoutStatus: text("payout_status", {
+    enum: ["NA", "HELD", "RELEASED", "REFUNDED"],
+  })
+    .notNull()
+    .default("NA"),
+  payoutAmountBdt: integer("payout_amount_bdt").notNull().default(0),
+  payoutUpdatedAt: text("payout_updated_at"),
   payerPhoneOrAccount: text("payer_phone_or_account").notNull(),
   description: text("description").notNull(),
+  createdAt: text("created_at").notNull(),
+});
+
+export const adminAuditLogs = sqliteTable("admin_audit_logs", {
+  id: text("id").primaryKey(),
+  adminId: text("admin_id")
+    .notNull()
+    .references(() => users.id),
+  action: text("action").notNull(),
+  targetType: text("target_type").notNull(),
+  targetId: text("target_id").notNull(),
+  detailsJson: text("details_json"),
   createdAt: text("created_at").notNull(),
 });
 
@@ -233,7 +287,11 @@ export const platformSettings = sqliteTable("platform_settings", {
 });
 
 export type UserRecord = typeof users.$inferSelect;
+export type PasswordResetTokenRecord = typeof passwordResetTokens.$inferSelect;
 export type SpaceRecord = typeof spaces.$inferSelect;
+export type SavedSpaceRecord = typeof savedSpaces.$inferSelect;
 export type DealRecord = typeof deals.$inferSelect;
 export type DealMessageRecord = typeof dealMessages.$inferSelect;
 export type PaymentRecord = typeof payments.$inferSelect;
+export type AdminAuditLogRecord = typeof adminAuditLogs.$inferSelect;
+export type PlatformSettingRecord = typeof platformSettings.$inferSelect;

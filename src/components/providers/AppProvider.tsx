@@ -12,6 +12,45 @@ import { toast } from "sonner";
 import type { PublicUser } from "@/modules/auth/session";
 import type { AreaUnit, CurrencyMode, Locale } from "@/modules/i18n/format";
 import type { PaymentType } from "@/modules/payments/gateway";
+import type { PublicSettings } from "@/modules/settings/service";
+import { AuthDialog } from "@/components/auth/AuthDialog";
+
+export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
+  featured_boost_price_bdt: 5000,
+  signature_boost_price_bdt: 15000,
+  verification_audit_price_bdt: 12500,
+  escrow_fee_pct: 1.5,
+  flex_booking_fee_pct: 8.0,
+  usd_exchange_rate: 121.5,
+};
+
+export type AuthModalMode = "login" | "signin" | "register" | "forgot" | "reset";
+
+export interface AuthModalIntent {
+  mode?: AuthModalMode;
+  reason?: string;
+  title?: string;
+  description?: string;
+  redirectTo?: string;
+  pendingAction?: (user: PublicUser) => Promise<void> | void;
+  onSuccess?: (user: PublicUser) => Promise<void> | void;
+}
+
+export interface AuthActionResult {
+  ok: boolean;
+  user?: PublicUser;
+  error?: string;
+}
+
+export interface RegisterPayload {
+  name: string;
+  email: string;
+  phone: string;
+  password: string;
+  role: "BUYER" | "SELLER" | "BROKER";
+  companyName?: string;
+  tradeLicenseNo?: string;
+}
 
 export interface CheckoutIntent {
   title: string;
@@ -25,14 +64,26 @@ export interface CheckoutIntent {
     subscriptionTier?: "GROWTH_BROKER" | "DEVELOPER_PRO";
   };
   onSuccess?: () => void;
+  onDone?: () => void;
 }
 
 interface AppContextValue {
   user: PublicUser | null;
   authLoading: boolean;
   refreshUser: () => Promise<void>;
-  loginDemo: (role: "BUYER" | "SELLER" | "BROKER" | "ADMIN") => Promise<boolean>;
+  loginDemo: (role: "BUYER" | "SELLER" | "BROKER") => Promise<boolean>;
+  loginDemoAccount: (
+    role: "BUYER" | "SELLER" | "BROKER"
+  ) => Promise<AuthActionResult>;
+  loginWithCredentials: (
+    email: string,
+    password: string
+  ) => Promise<AuthActionResult>;
+  registerAccount: (payload: RegisterPayload) => Promise<AuthActionResult>;
   logout: () => Promise<void>;
+
+  platformSettings: PublicSettings;
+  refreshPublicSettings: () => Promise<void>;
 
   locale: Locale;
   setLocale: (l: Locale) => void;
@@ -54,6 +105,10 @@ interface AppContextValue {
   commandOpen: boolean;
   setCommandOpen: (open: boolean) => void;
 
+  authModalIntent: AuthModalIntent | null;
+  openAuthModal: (intent?: AuthModalIntent) => void;
+  closeAuthModal: () => void;
+
   checkoutIntent: CheckoutIntent | null;
   openCheckout: (intent: CheckoutIntent) => void;
   closeCheckout: () => void;
@@ -61,11 +116,23 @@ interface AppContextValue {
 
 const AppContext = createContext<AppContextValue | null>(null);
 
-export function AppProvider({ children }: { children: React.ReactNode }) {
-  const [user, setUser] = useState<PublicUser | null>(null);
-  const [authLoading, setAuthLoading] = useState(true);
-  const [savedIds, setSavedIds] = useState<string[]>([]);
+export function AppProvider({
+  children,
+  initialUser,
+  initialSavedIds,
+}: {
+  children: React.ReactNode;
+  initialUser?: PublicUser | null;
+  initialSavedIds?: string[];
+}) {
+  const hasInitialUser = initialUser !== undefined;
+  const [user, setUser] = useState<PublicUser | null>(initialUser ?? null);
+  const [authLoading, setAuthLoading] = useState(!hasInitialUser);
+  const [savedIds, setSavedIds] = useState<string[]>(initialSavedIds ?? []);
   const [compareIds, setCompareIds] = useState<string[]>([]);
+  const [platformSettings, setPlatformSettings] = useState<PublicSettings>(
+    DEFAULT_PUBLIC_SETTINGS
+  );
 
   const [locale, setLocaleState] = useState<Locale>("en");
   const [currency, setCurrencyState] = useState<CurrencyMode>("BDT");
@@ -73,7 +140,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [theme, setThemeState] = useState<"dark" | "light">("light");
 
   const [commandOpen, setCommandOpen] = useState(false);
-  const [checkoutIntent, setCheckoutIntent] = useState<CheckoutIntent | null>(null);
+  const [authModalIntent, setAuthModalIntent] =
+    useState<AuthModalIntent | null>(null);
+  const [checkoutIntent, setCheckoutIntent] = useState<CheckoutIntent | null>(
+    null
+  );
 
   const applyTheme = useCallback((next: "dark" | "light") => {
     setThemeState(next);
@@ -106,8 +177,28 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
+  const refreshPublicSettings = useCallback(async () => {
+    try {
+      const res = await fetch("/api/settings/public", { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        if (data?.settings) {
+          setPlatformSettings({
+            ...DEFAULT_PUBLIC_SETTINGS,
+            ...data.settings,
+          });
+        }
+      }
+    } catch {
+      // fallback to DEFAULT_PUBLIC_SETTINGS
+    }
+  }, []);
+
   useEffect(() => {
-    refreshUser();
+    if (!hasInitialUser) {
+      refreshUser();
+    }
+    refreshPublicSettings();
     try {
       const storedTheme = localStorage.getItem("sys-theme-v2");
       if (storedTheme === "light" || storedTheme === "dark") {
@@ -116,9 +207,13 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         applyTheme("light");
       }
       const storedLocale = localStorage.getItem("sys_locale");
-      if (storedLocale === "en" || storedLocale === "bn") setLocaleState(storedLocale);
+      if (storedLocale === "en" || storedLocale === "bn") {
+        setLocaleState(storedLocale);
+      }
       const storedCurrency = localStorage.getItem("sys_currency");
-      if (storedCurrency === "BDT" || storedCurrency === "USD") setCurrencyState(storedCurrency);
+      if (storedCurrency === "BDT" || storedCurrency === "USD") {
+        setCurrencyState(storedCurrency);
+      }
       const storedCompare = localStorage.getItem("sys_compare");
       if (storedCompare) setCompareIds(JSON.parse(storedCompare));
     } catch {
@@ -126,7 +221,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     }
 
     const onStorage = (e: StorageEvent) => {
-      if (e.key === "sys-theme-v2" && (e.newValue === "light" || e.newValue === "dark")) {
+      if (
+        e.key === "sys-theme-v2" &&
+        (e.newValue === "light" || e.newValue === "dark")
+      ) {
         applyTheme(e.newValue);
       }
     };
@@ -142,7 +240,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [refreshUser, applyTheme]);
+  }, [hasInitialUser, refreshUser, refreshPublicSettings, applyTheme]);
 
   const setLocale = useCallback((l: Locale) => {
     setLocaleState(l);
@@ -162,53 +260,179 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     setAreaUnitState(u);
   }, []);
 
-  const loginDemo = useCallback(
-    async (role: "BUYER" | "SELLER" | "BROKER" | "ADMIN") => {
-      const res = await fetch("/api/auth/login", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ demoRole: role }),
-      });
-      const data = await res.json();
-      if (!res.ok) {
-        toast.error(data.error || "Sign in failed.");
-        return false;
+  const openAuthModal = useCallback((intent?: AuthModalIntent) => {
+    setAuthModalIntent(intent ?? { mode: "login" });
+  }, []);
+
+  const closeAuthModal = useCallback(() => {
+    setAuthModalIntent(null);
+  }, []);
+
+  const loginDemoAccount = useCallback(
+    async (
+      role: "BUYER" | "SELLER" | "BROKER"
+    ): Promise<AuthActionResult> => {
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ demoRole: role }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const error = data.error || "Sign in failed.";
+          toast.error(error);
+          return { ok: false, error };
+        }
+        setUser(data.user);
+        setAuthLoading(false);
+        void refreshUser();
+        toast.success(`Signed in as ${data.user.name} (${data.user.role})`);
+        return { ok: true, user: data.user };
+      } catch {
+        const error = "Unable to sign in right now.";
+        toast.error(error);
+        return { ok: false, error };
       }
-      setUser(data.user);
-      await refreshUser();
-      toast.success(`Signed in as ${data.user.name} (${data.user.role})`);
-      return true;
+    },
+    [refreshUser]
+  );
+
+  const loginDemo = useCallback(
+    async (role: "BUYER" | "SELLER" | "BROKER") => {
+      const result = await loginDemoAccount(role);
+      return result.ok;
+    },
+    [loginDemoAccount]
+  );
+
+  const loginWithCredentials = useCallback(
+    async (email: string, password: string): Promise<AuthActionResult> => {
+      try {
+        const res = await fetch("/api/auth/login", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const error = data.error || "Invalid email or password.";
+          toast.error(error);
+          return { ok: false, error };
+        }
+        setUser(data.user);
+        setAuthLoading(false);
+        void refreshUser();
+        toast.success(`Welcome back, ${data.user.name}.`);
+        return { ok: true, user: data.user };
+      } catch {
+        const error = "Unable to sign in right now.";
+        toast.error(error);
+        return { ok: false, error };
+      }
+    },
+    [refreshUser]
+  );
+
+  const registerAccount = useCallback(
+    async (payload: RegisterPayload): Promise<AuthActionResult> => {
+      try {
+        const res = await fetch("/api/auth/register", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const error = data.error || "Registration failed.";
+          toast.error(error);
+          return { ok: false, error };
+        }
+        setUser(data.user);
+        setAuthLoading(false);
+        void refreshUser();
+        toast.success(`Account created for ${data.user.name}.`);
+        return { ok: true, user: data.user };
+      } catch {
+        const error = "Unable to create account right now.";
+        toast.error(error);
+        return { ok: false, error };
+      }
     },
     [refreshUser]
   );
 
   const logout = useCallback(async () => {
-    await fetch("/api/auth/logout", { method: "POST" });
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // clear client state even if network call fails
+    }
     setUser(null);
     setSavedIds([]);
     toast.success("Signed out.");
   }, []);
 
+  const executeToggleSave = useCallback(
+    async (spaceId: string) => {
+      try {
+        const res = await fetch("/api/saved", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ spaceId }),
+        });
+        if (res.status === 401) {
+          setUser(null);
+          openAuthModal({
+            mode: "login",
+            reason: "Sign in to save spaces to your shortlist.",
+            title: "Sign in to shortlist spaces",
+            description:
+              "Save verified commercial properties to your shortlist across devices.",
+            pendingAction: async () => {
+              await executeToggleSave(spaceId);
+            },
+          });
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          toast.error(data.error || "Unable to update shortlist.");
+          return;
+        }
+        setSavedIds((prev) =>
+          data.saved
+            ? Array.from(new Set([...prev, spaceId]))
+            : prev.filter((id) => id !== spaceId)
+        );
+        toast.success(
+          data.saved ? "Saved to your shortlist." : "Removed from shortlist."
+        );
+      } catch {
+        toast.error("Network error while updating shortlist.");
+      }
+    },
+    [openAuthModal]
+  );
+
   const toggleSave = useCallback(
     async (spaceId: string) => {
       if (!user) {
-        toast.info("Sign in to shortlist and sync spaces across devices.");
+        openAuthModal({
+          mode: "login",
+          reason: "Sign in to save spaces to your shortlist.",
+          title: "Sign in to shortlist spaces",
+          description:
+            "Save verified commercial properties to your shortlist across devices.",
+          pendingAction: async () => {
+            await executeToggleSave(spaceId);
+          },
+        });
         return;
       }
-      const res = await fetch("/api/saved", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ spaceId }),
-      });
-      if (res.ok) {
-        const data = await res.json();
-        setSavedIds((prev) =>
-          data.saved ? Array.from(new Set([...prev, spaceId])) : prev.filter((id) => id !== spaceId)
-        );
-        toast.success(data.saved ? "Saved to your shortlist." : "Removed from shortlist.");
-      }
+      await executeToggleSave(spaceId);
     },
-    [user]
+    [user, openAuthModal, executeToggleSave]
   );
 
   const toggleCompare = useCallback((spaceId: string) => {
@@ -238,9 +462,23 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } catch {}
   }, []);
 
-  const openCheckout = useCallback((intent: CheckoutIntent) => {
-    setCheckoutIntent(intent);
-  }, []);
+  const openCheckout = useCallback(
+    (intent: CheckoutIntent) => {
+      if (!user) {
+        openAuthModal({
+          mode: "login",
+          title: `Sign in to continue`,
+          description: `Sign in or create an account to complete: ${intent.title}.`,
+          pendingAction: () => {
+            setCheckoutIntent(intent);
+          },
+        });
+        return;
+      }
+      setCheckoutIntent(intent);
+    },
+    [user, openAuthModal]
+  );
 
   const closeCheckout = useCallback(() => {
     setCheckoutIntent(null);
@@ -252,7 +490,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       authLoading,
       refreshUser,
       loginDemo,
+      loginDemoAccount,
+      loginWithCredentials,
+      registerAccount,
       logout,
+      platformSettings,
+      refreshPublicSettings,
       locale,
       setLocale,
       currency,
@@ -268,6 +511,9 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       clearCompare,
       commandOpen,
       setCommandOpen,
+      authModalIntent,
+      openAuthModal,
+      closeAuthModal,
       checkoutIntent,
       openCheckout,
       closeCheckout,
@@ -277,7 +523,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       authLoading,
       refreshUser,
       loginDemo,
+      loginDemoAccount,
+      loginWithCredentials,
+      registerAccount,
       logout,
+      platformSettings,
+      refreshPublicSettings,
       locale,
       setLocale,
       currency,
@@ -292,13 +543,21 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       toggleCompare,
       clearCompare,
       commandOpen,
+      authModalIntent,
+      openAuthModal,
+      closeAuthModal,
       checkoutIntent,
       openCheckout,
       closeCheckout,
     ]
   );
 
-  return <AppContext.Provider value={value}>{children}</AppContext.Provider>;
+  return (
+    <AppContext.Provider value={value}>
+      {children}
+      <AuthDialog />
+    </AppContext.Provider>
+  );
 }
 
 export function useApp() {

@@ -15,12 +15,15 @@ export function formatMoney(
   amountBdt: number,
   currency: CurrencyMode = "BDT",
   locale: Locale = "en",
-  compact = true
+  compact = true,
+  usdRate: number = USD_RATE
 ): string {
   if (!Number.isFinite(amountBdt)) return currency === "BDT" ? "৳0" : "$0";
 
+  const effectiveRate = Number.isFinite(usdRate) && usdRate > 0 ? usdRate : USD_RATE;
+
   if (currency === "USD") {
-    const usd = amountBdt / USD_RATE;
+    const usd = amountBdt / effectiveRate;
     if (compact) {
       if (usd >= 1_000_000) return `$${(usd / 1_000_000).toFixed(2)}M`;
       if (usd >= 1_000) return `$${(usd / 1_000).toFixed(1)}k`;
@@ -56,9 +59,10 @@ export function formatPriceWithUnit(
   amountBdt: number,
   unit: string,
   currency: CurrencyMode = "BDT",
-  locale: Locale = "en"
+  locale: Locale = "en",
+  usdRate: number = USD_RATE
 ): string {
-  const money = formatMoney(amountBdt, currency, locale, true);
+  const money = formatMoney(amountBdt, currency, locale, true, usdRate);
   const unitMapEn: Record<string, string> = {
     TOTAL: "",
     PER_SQFT_MO: "/sqft/mo",

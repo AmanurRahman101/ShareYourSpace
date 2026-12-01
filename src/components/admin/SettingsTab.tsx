@@ -1,0 +1,187 @@
+"use client";
+
+import React, { useEffect, useState } from "react";
+import { FloppyDisk, WarningCircle } from "@phosphor-icons/react";
+import { DEFAULT_PUBLIC_SETTINGS } from "@/components/providers/AppProvider";
+
+interface SettingsTabProps {
+  settings: Record<string, string>;
+  saving: boolean;
+  onSaveSettings: (entries: Record<string, number>) => Promise<void>;
+}
+
+const SETTING_FIELDS: Array<{
+  key: keyof typeof DEFAULT_PUBLIC_SETTINGS;
+  label: string;
+  helper: string;
+  min: number;
+  max: number;
+  step: string;
+}> = [
+  {
+    key: "featured_boost_price_bdt",
+    label: "Featured Boost Price (BDT)",
+    helper: "30-day search priority listing boost price",
+    min: 1,
+    max: 1000000,
+    step: "any",
+  },
+  {
+    key: "signature_boost_price_bdt",
+    label: "Signature Boost Price (BDT)",
+    helper: "Homepage & 3D corridor map spotlight price",
+    min: 1,
+    max: 1000000,
+    step: "any",
+  },
+  {
+    key: "verification_audit_price_bdt",
+    label: "Verification Audit Price (BDT)",
+    helper: "On-site RAJUK, Fire NOC & measurement audit fee",
+    min: 1,
+    max: 1000000,
+    step: "any",
+  },
+  {
+    key: "escrow_fee_pct",
+    label: "Escrow Fee (%)",
+    helper: "Platform settlement fee on escrow token deposits",
+    min: 0,
+    max: 50,
+    step: "any",
+  },
+  {
+    key: "flex_booking_fee_pct",
+    label: "Flex Booking Fee (%)",
+    helper: "Platform commission on instant shared-space bookings",
+    min: 0,
+    max: 50,
+    step: "any",
+  },
+  {
+    key: "usd_exchange_rate",
+    label: "USD Exchange Rate (BDT per USD)",
+    helper: "Live currency conversion rate displayed across marketplace",
+    min: 1,
+    max: 1000,
+    step: "any",
+  },
+];
+
+function buildDraft(settings: Record<string, string>): Record<string, string> {
+  const initial: Record<string, string> = {};
+  for (const field of SETTING_FIELDS) {
+    initial[field.key] =
+      settings[field.key] ?? String(DEFAULT_PUBLIC_SETTINGS[field.key]);
+  }
+  return initial;
+}
+
+export function SettingsTab({
+  settings,
+  saving,
+  onSaveSettings,
+}: SettingsTabProps) {
+  const [draft, setDraft] = useState<Record<string, string>>(() =>
+    buildDraft(settings)
+  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    setDraft(buildDraft(settings));
+  }, [settings]);
+
+  async function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setErrorMsg(null);
+
+    const payload: Record<string, number> = {};
+    for (const field of SETTING_FIELDS) {
+      const parsed = Number(String(draft[field.key] ?? "").trim());
+      if (!Number.isFinite(parsed)) {
+        setErrorMsg(`${field.label} must be a valid number.`);
+        return;
+      }
+      if (parsed < field.min || parsed > field.max) {
+        setErrorMsg(
+          `${field.label} must be between ${field.min} and ${field.max}.`
+        );
+        return;
+      }
+      payload[field.key] = parsed;
+    }
+
+    await onSaveSettings(payload);
+  }
+
+  return (
+    <form
+      onSubmit={handleSubmit}
+      className="rounded-[24px] border border-[var(--border)] bg-[var(--bg-card)] p-6"
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border)] pb-4">
+        <div>
+          <h2 className="text-base font-medium text-[var(--fg)]">
+            Platform Monetization &amp; Currency Settings
+          </h2>
+          <p className="mt-0.5 text-xs text-[var(--fg-muted)]">
+            Updates propagate immediately to live checkout fees, pricing tiers, and USD conversion.
+          </p>
+        </div>
+
+        <button
+          type="submit"
+          disabled={saving}
+          className="btn-pill-primary inline-flex items-center gap-2 px-5 py-2.5 text-xs disabled:opacity-50"
+        >
+          <FloppyDisk size={15} weight="bold" />
+          {saving ? "Saving..." : "Save Settings"}
+        </button>
+      </div>
+
+      {errorMsg && (
+        <div
+          role="alert"
+          className="mt-4 flex items-center gap-2 rounded-2xl border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-4 py-3 text-xs font-medium text-[var(--danger)]"
+        >
+          <WarningCircle size={16} weight="bold" />
+          <span>{errorMsg}</span>
+        </div>
+      )}
+
+      <div className="mt-5 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        {SETTING_FIELDS.map((field) => (
+          <div
+            key={field.key}
+            className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4"
+          >
+            <label
+              htmlFor={`admin-setting-${field.key}`}
+              className="block text-xs font-medium text-[var(--fg)]"
+            >
+              {field.label}
+            </label>
+            <p className="mt-0.5 text-[11px] text-[var(--fg-subtle)]">
+              {field.helper}
+            </p>
+            <input
+              id={`admin-setting-${field.key}`}
+              type="number"
+              step={field.step}
+              min={field.min}
+              max={field.max}
+              value={draft[field.key] ?? ""}
+              onChange={(e) =>
+                setDraft((prev) => ({
+                  ...prev,
+                  [field.key]: e.target.value,
+                }))
+              }
+              className="field-input tabular mt-2.5 py-2 text-sm"
+            />
+          </div>
+        ))}
+      </div>
+    </form>
+  );
+}

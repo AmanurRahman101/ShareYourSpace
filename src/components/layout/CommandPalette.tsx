@@ -3,21 +3,24 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
+  ArrowRight,
+  Buildings,
+  Gauge,
+  IdentificationCard,
   MagnifyingGlass,
   MapPin,
-  Buildings,
   PlusCircle,
   ShieldCheck,
+  SignIn,
   UserSwitch,
   X,
-  ArrowRight,
 } from "@phosphor-icons/react";
 import { useApp } from "@/components/providers/AppProvider";
 import { COMMERCIAL_CORRIDORS } from "@/modules/catalog/finance";
 
 export function CommandPalette() {
   const router = useRouter();
-  const { commandOpen, setCommandOpen, loginDemo } = useApp();
+  const { user, commandOpen, setCommandOpen, loginDemo } = useApp();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -45,7 +48,12 @@ export function CommandPalette() {
     let pressedOutside = false;
     const isOutside = (e: PointerEvent) => {
       const r = dlg.getBoundingClientRect();
-      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+      return (
+        e.clientX < r.left ||
+        e.clientX > r.right ||
+        e.clientY < r.top ||
+        e.clientY > r.bottom
+      );
     };
     const onDown = (e: PointerEvent) => {
       pressedOutside = isOutside(e);
@@ -66,7 +74,57 @@ export function CommandPalette() {
   }, [setCommandOpen]);
 
   const actions = useMemo(() => {
+    const accountActions = user
+      ? [
+          {
+            group: "Workspace",
+            label: "My Command Dashboard",
+            hint: "/dashboard",
+            icon: Gauge,
+            run: () => router.push("/dashboard"),
+          },
+          {
+            group: "Workspace",
+            label: "Profile, KYC & Password Security",
+            hint: "/profile",
+            icon: IdentificationCard,
+            run: () => router.push("/profile"),
+          },
+          ...(!user.onboardingCompleted && user.role !== "ADMIN"
+            ? [
+                {
+                  group: "Workspace",
+                  label: "Complete Role Onboarding",
+                  hint: "/onboarding",
+                  icon: UserSwitch,
+                  run: () => router.push("/onboarding"),
+                },
+              ]
+            : []),
+          ...(user.role === "ADMIN"
+            ? [
+                {
+                  group: "Workspace",
+                  label: "Admin Operations Console",
+                  hint: "/admin",
+                  icon: ShieldCheck,
+                  run: () => router.push("/admin"),
+                },
+              ]
+            : []),
+        ]
+      : [
+          {
+            group: "Workspace",
+            label: "Sign In or Create Account",
+            hint: "/auth",
+            icon: SignIn,
+            run: () => router.push("/auth"),
+          },
+        ];
+
     const base = [
+      ...accountActions,
       {
         group: "Navigate",
         label: "Explore All Verified Commercial Spaces",
@@ -103,30 +161,30 @@ export function CommandPalette() {
         run: () => router.push(`/explore?zone=${encodeURIComponent(c.zoneQuery)}`),
       })),
       {
-        group: "1-Click Demo Role Switch",
-        label: "Switch to Corporate Buyer (Farhan Mahmud)",
+        group: "Sample Accounts (Non-Admin Only)",
+        label: "Try Buyer Sample (Farhan Mahmud)",
         hint: "BUYER",
         icon: UserSwitch,
         run: async () => {
-          if (await loginDemo("BUYER")) router.push("/dashboard");
+          if (await loginDemo("BUYER")) window.location.assign("/dashboard");
         },
       },
       {
-        group: "1-Click Demo Role Switch",
-        label: "Switch to Institutional Landlord (Nadia Chowdhury)",
+        group: "Sample Accounts (Non-Admin Only)",
+        label: "Try Landlord Sample (Nadia Chowdhury)",
         hint: "SELLER",
         icon: UserSwitch,
         run: async () => {
-          if (await loginDemo("SELLER")) router.push("/dashboard");
+          if (await loginDemo("SELLER")) window.location.assign("/dashboard");
         },
       },
       {
-        group: "1-Click Demo Role Switch",
-        label: "Switch to Super Admin Command Center",
-        hint: "ADMIN",
-        icon: ShieldCheck,
+        group: "Sample Accounts (Non-Admin Only)",
+        label: "Try Broker Sample (Tanvir Siddiqui)",
+        hint: "BROKER",
+        icon: UserSwitch,
         run: async () => {
-          if (await loginDemo("ADMIN")) router.push("/admin");
+          if (await loginDemo("BROKER")) window.location.assign("/dashboard");
         },
       },
     ];
@@ -139,7 +197,7 @@ export function CommandPalette() {
         a.group.toLowerCase().includes(q) ||
         a.hint.toLowerCase().includes(q)
     );
-  }, [query, router, loginDemo]);
+  }, [query, router, loginDemo, user]);
 
   return (
     <dialog
@@ -164,7 +222,7 @@ export function CommandPalette() {
               router.push(`/explore?q=${encodeURIComponent(query.trim())}`);
             }
           }}
-          placeholder="Search Gulshan, Motijheel MRT, warehouses, or switch demo role..."
+          placeholder="Search Gulshan, Motijheel MRT, warehouses, or navigate..."
           className="w-full bg-transparent text-[15px] text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:outline-none"
         />
         <button
@@ -224,7 +282,8 @@ export function CommandPalette() {
 
         {actions.length === 0 && (
           <div className="px-4 py-8 text-center text-sm text-[var(--fg-muted)]">
-            Press Enter to search the full Bangladesh catalog for &ldquo;{query}&rdquo;.
+            Press Enter to search the full Bangladesh catalog for &ldquo;{query}
+            &rdquo;.
           </div>
         )}
       </div>

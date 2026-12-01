@@ -1,7 +1,8 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useState } from "react";
-import { useSearchParams } from "next/navigation";
+import React, { Suspense, useCallback, useEffect, useRef, useState } from "react";
+import dynamic from "next/dynamic";
+import { useRouter, useSearchParams } from "next/navigation";
 import {
   MagnifyingGlass,
   MapTrifold,
@@ -13,18 +14,32 @@ import {
   Lightning,
   SlidersHorizontal,
   ArrowCounterClockwise,
+  WarningCircle,
 } from "@phosphor-icons/react";
 import { SpaceCard, type SpaceCardItem } from "@/components/spaces/SpaceCard";
-import { InteractiveCommercialMap } from "@/components/map/InteractiveCommercialMap";
 import { useApp } from "@/components/providers/AppProvider";
 import { DICT } from "@/modules/i18n/format";
 import { cn } from "@/lib/utils";
+
+const InteractiveCommercialMap = dynamic(
+  () =>
+    import("@/components/map/InteractiveCommercialMap").then(
+      (m) => m.InteractiveCommercialMap
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-full w-full animate-pulse bg-[var(--bg-subtle)]" />
+    ),
+  }
+);
 
 const TX_OPTIONS = ["ALL", "LEASE", "RENT", "BUY", "SHARE", "JV"] as const;
 const CAT_OPTIONS = ["ALL", "OFFICE", "RETAIL", "WAREHOUSE", "INDUSTRIAL", "COWORKING", "LAND"] as const;
 const CITY_OPTIONS = ["ALL", "Dhaka", "Gazipur", "Narayanganj", "Chattogram", "Sylhet"] as const;
 
 function ExploreContent() {
+  const router = useRouter();
   const searchParams = useSearchParams();
   const { locale, areaUnit, setAreaUnit } = useApp();
   const t = DICT[locale];
@@ -35,18 +50,53 @@ function ExploreContent() {
   const [city, setCity] = useState(searchParams.get("city") || "ALL");
   const [zone, setZone] = useState(searchParams.get("zone") || "");
   const [verifiedOnly, setVerifiedOnly] = useState(searchParams.get("verified") === "true");
-  const [fireOnly, setFireOnly] = useState(false);
-  const [nearMrt, setNearMrt] = useState(false);
-  const [minKva, setMinKva] = useState(0);
-  const [sort, setSort] = useState("featured");
+  const [fireOnly, setFireOnly] = useState(searchParams.get("fireNoc") === "true");
+  const [nearMrt, setNearMrt] = useState(searchParams.get("nearMrt") === "true");
+  const [minKva, setMinKva] = useState(Number(searchParams.get("minKva") || 0) || 0);
+  const [sort, setSort] = useState(searchParams.get("sort") || "featured");
   const [viewMode, setViewMode] = useState<"split" | "grid" | "map">("split");
 
+  const [hydrated, setHydrated] = useState(false);
   const [spaces, setSpaces] = useState<SpaceCardItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [hoveredId, setHoveredId] = useState<string | null>(null);
+  const didMountRef = useRef(false);
+
+  useEffect(() => {
+    setHydrated(true);
+  }, []);
+
+  useEffect(() => {
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    const p = new URLSearchParams();
+    if (q.trim()) p.set("q", q.trim());
+    if (tx !== "ALL") p.set("tx", tx);
+    if (category !== "ALL") p.set("category", category);
+    if (city !== "ALL") p.set("city", city);
+    if (zone.trim()) p.set("zone", zone.trim());
+    if (verifiedOnly) p.set("verified", "true");
+    if (fireOnly) p.set("fireNoc", "true");
+    if (nearMrt) p.set("nearMrt", "true");
+    if (minKva > 0) p.set("minKva", String(minKva));
+    if (sort !== "featured") p.set("sort", sort);
+
+    const nextQs = p.toString();
+    const targetUrl = nextQs ? `/explore?${nextQs}` : "/explore";
+    if (typeof window !== "undefined") {
+      const current = `${window.location.pathname}${window.location.search}`;
+      if (current !== targetUrl) {
+        router.replace(targetUrl, { scroll: false });
+      }
+    }
+  }, [q, tx, category, city, zone, verifiedOnly, fireOnly, nearMrt, minKva, sort, router]);
 
   const loadSpaces = useCallback(async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const p = new URLSearchParams();
       if (q.trim()) p.set("q", q.trim());
@@ -61,10 +111,17 @@ function ExploreContent() {
       p.set("sort", sort);
 
       const res = await fetch(`/api/spaces?${p.toString()}`, { cache: "no-store" });
-      if (res.ok) {
-        const data = await res.json();
-        setSpaces(data.spaces || []);
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}));
+        setLoadError(body.error || "Unable to load commercial spaces right now.");
+        setSpaces([]);
+        return;
       }
+      const data = await res.json();
+      setSpaces(data.spaces || []);
+    } catch {
+      setLoadError("Network error while fetching commercial listings. Please retry.");
+      setSpaces([]);
     } finally {
       setLoading(false);
     }
@@ -111,6 +168,7 @@ function ExploreContent() {
 
             <select
               aria-label="Transaction mode"
+              disabled={!hydrated}
               value={tx}
               onChange={(e) => setTx(e.target.value)}
               className="h-10 rounded-full border border-transparent bg-[var(--bg-subtle)] px-4 text-xs font-medium leading-normal text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
@@ -124,6 +182,7 @@ function ExploreContent() {
 
             <select
               aria-label="Space category"
+              disabled={!hydrated}
               value={category}
               onChange={(e) => setCategory(e.target.value)}
               className="h-10 rounded-full border border-transparent bg-[var(--bg-subtle)] px-4 text-xs font-medium leading-normal text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
@@ -137,6 +196,7 @@ function ExploreContent() {
 
             <select
               aria-label="City"
+              disabled={!hydrated}
               value={city}
               onChange={(e) => setCity(e.target.value)}
               className="h-10 rounded-full border border-transparent bg-[var(--bg-subtle)] px-4 text-xs font-medium leading-normal text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
@@ -173,6 +233,34 @@ function ExploreContent() {
                 )}
               >
                 Katha
+              </button>
+            </div>
+
+            {/* Mobile List / Map Toggle */}
+            <div className="flex h-10 items-center rounded-full bg-[var(--bg-subtle)] p-1 lg:hidden">
+              <button
+                type="button"
+                onClick={() => setViewMode("split")}
+                className={cn(
+                  "pressable rounded-full px-3 py-1 text-xs font-medium",
+                  viewMode !== "map"
+                    ? "bg-[var(--cta)] text-[var(--cta-fg)]"
+                    : "text-[var(--fg-muted)]"
+                )}
+              >
+                List
+              </button>
+              <button
+                type="button"
+                onClick={() => setViewMode("map")}
+                className={cn(
+                  "pressable rounded-full px-3 py-1 text-xs font-medium",
+                  viewMode === "map"
+                    ? "bg-[var(--cta)] text-[var(--cta-fg)]"
+                    : "text-[var(--fg-muted)]"
+                )}
+              >
+                Map
               </button>
             </div>
 
@@ -333,6 +421,27 @@ function ExploreContent() {
                     className="h-[310px] animate-pulse rounded-[22px] bg-[var(--bg-card)]"
                   />
                 ))}
+              </div>
+            ) : loadError ? (
+              <div
+                role="alert"
+                className="flex flex-col items-center justify-center rounded-[28px] border border-[var(--danger)]/35 bg-[var(--danger-soft)] px-6 py-16 text-center"
+              >
+                <WarningCircle size={32} weight="fill" className="text-[var(--danger)]" />
+                <h2 className="mt-3 text-xl font-normal text-[var(--fg)]">
+                  Unable to load commercial spaces
+                </h2>
+                <p className="mt-2 max-w-md text-sm text-[var(--fg-muted)]">
+                  {loadError}
+                </p>
+                <button
+                  type="button"
+                  onClick={loadSpaces}
+                  className="btn-pill-primary mt-6 inline-flex items-center gap-2 px-5 py-2.5 text-xs font-medium"
+                >
+                  <ArrowCounterClockwise size={15} weight="bold" />
+                  Retry
+                </button>
               </div>
             ) : spaces.length === 0 ? (
               <div className="flex flex-col items-center justify-center rounded-[28px] bg-[var(--bg-card)] px-6 py-20 text-center">

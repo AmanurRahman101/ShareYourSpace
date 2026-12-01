@@ -1,13 +1,46 @@
 import { NextResponse } from "next/server";
 import { desc, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
 import { payments } from "@/db/schema";
-import { getCurrentUser } from "@/modules/auth/session";
+import { DomainError } from "@/lib/errors";
+import { jsonError, parseBody, requireUser } from "@/modules/auth/guards";
 import { bangladeshPaymentGateway } from "@/modules/payments/gateway";
 
+const createPaymentSchema = z.object({
+  paymentType: z.enum([
+    "LISTING_BOOST",
+    "VERIFICATION_AUDIT",
+    "SUBSCRIPTION",
+    "ESCROW_TOKEN",
+    "FLEX_BOOKING",
+  ]),
+  method: z.enum(["BKASH", "NAGAD", "SSLCOMMERZ_CARD", "BANK_RTGS"]),
+  spaceId: z.string().trim().min(1).nullable().optional(),
+  dealId: z.string().trim().min(1).nullable().optional(),
+  amountBdt: z.number().finite().positive().optional(),
+  payerPhoneOrAccount: z
+    .string()
+    .trim()
+    .min(
+      6,
+      "Please enter a valid bKash/Nagad wallet number, card, or bank account reference."
+    ),
+  description: z.string().trim().max(500).optional(),
+  metadata: z
+    .object({
+      boostTier: z.enum(["FEATURED", "SIGNATURE"]).optional(),
+      subscriptionTier: z
+        .enum(["GROWTH_BROKER", "DEVELOPER_PRO"])
+        .optional(),
+    })
+    .optional(),
+});
+
 export async function GET() {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ payments: [] });
+  const auth = await requireUser();
+  if (auth.error) return auth.error;
+  const user = auth.user;
 
   const list =
     user.role === "ADMIN"
@@ -23,27 +56,33 @@ export async function GET() {
 
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Please sign in to complete payment." }, { status: 401 });
-    }
+    const auth = await requireUser();
+    if (auth.error) return auth.error;
+    const user = auth.user;
 
-    const body = await request.json();
+    const parsed = await parseBody(request, createPaymentSchema);
+    if (parsed.error) return parsed.error;
+
+    const d = parsed.data;
     const receipt = await bangladeshPaymentGateway.charge({
+      actor: user,
       userId: user.id,
-      spaceId: body.spaceId ?? null,
-      dealId: body.dealId ?? null,
-      paymentType: body.paymentType,
-      method: body.method,
-      amountBdt: Number(body.amountBdt),
-      payerPhoneOrAccount: String(body.payerPhoneOrAccount || ""),
-      description: String(body.description || "ShareYourSpace Transaction"),
-      metadata: body.metadata,
+      spaceId: d.spaceId ?? null,
+      dealId: d.dealId ?? null,
+      paymentType: d.paymentType,
+      method: d.method,
+      amountBdt: d.amountBdt,
+      payerPhoneOrAccount: d.payerPhoneOrAccount,
+      description: d.description || "ShareYourSpace Transaction",
+      metadata: d.metadata,
     });
 
     return NextResponse.json({ receipt }, { status: 201 });
   } catch (err) {
+    if (err instanceof DomainError) {
+      return jsonError(err.message, err.status);
+    }
     const msg = err instanceof Error ? err.message : "Payment failed.";
-    return NextResponse.json({ error: msg }, { status: 400 });
+    return jsonError(msg, 400);
   }
 }

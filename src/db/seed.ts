@@ -1,5 +1,6 @@
 import bcrypt from "bcryptjs";
-import { client, db } from "./index";
+import { inArray } from "drizzle-orm";
+import { client, db, ensureDbReady } from "./index";
 import {
   users,
   spaces,
@@ -10,157 +11,16 @@ import {
   platformSettings,
 } from "./schema";
 
-async function ensureTables() {
-  await client.executeMultiple(`
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      phone TEXT NOT NULL,
-      password_hash TEXT NOT NULL,
-      role TEXT NOT NULL DEFAULT 'BUYER',
-      company_name TEXT,
-      trade_license_no TEXT,
-      nid_verified INTEGER NOT NULL DEFAULT 0,
-      subscription_tier TEXT NOT NULL DEFAULT 'FREE',
-      avatar_color TEXT NOT NULL DEFAULT '#059669',
-      bio TEXT,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS spaces (
-      id TEXT PRIMARY KEY,
-      slug TEXT NOT NULL UNIQUE,
-      owner_id TEXT NOT NULL REFERENCES users(id),
-      title TEXT NOT NULL,
-      title_bn TEXT NOT NULL,
-      summary TEXT NOT NULL,
-      description TEXT NOT NULL,
-      transaction_type TEXT NOT NULL,
-      category TEXT NOT NULL,
-      country_code TEXT NOT NULL DEFAULT 'BD',
-      city TEXT NOT NULL,
-      zone TEXT NOT NULL,
-      address TEXT NOT NULL,
-      lat REAL NOT NULL,
-      lng REAL NOT NULL,
-      nearest_mrt_station TEXT,
-      mrt_distance_meters INTEGER,
-      total_area_sqft INTEGER NOT NULL,
-      available_area_sqft INTEGER NOT NULL,
-      min_divisible_sqft INTEGER,
-      floor_number TEXT NOT NULL,
-      total_floors INTEGER NOT NULL DEFAULT 1,
-      building_grade TEXT NOT NULL DEFAULT 'A',
-      power_load_kva INTEGER NOT NULL DEFAULT 250,
-      generator_backup_pct INTEGER NOT NULL DEFAULT 100,
-      parking_slots INTEGER NOT NULL DEFAULT 0,
-      approach_road_width_ft INTEGER NOT NULL DEFAULT 60,
-      ceiling_height_ft REAL NOT NULL DEFAULT 11.5,
-      lifts_count INTEGER NOT NULL DEFAULT 2,
-      amenities_json TEXT NOT NULL DEFAULT '[]',
-      floor_units_json TEXT NOT NULL DEFAULT '[]',
-      hero_image TEXT NOT NULL,
-      gallery_json TEXT NOT NULL DEFAULT '[]',
-      price_amount_bdt REAL NOT NULL,
-      price_unit TEXT NOT NULL,
-      advance_months INTEGER NOT NULL DEFAULT 6,
-      salami_amount_bdt REAL NOT NULL DEFAULT 0,
-      service_charge_per_sqft_bdt REAL NOT NULL DEFAULT 18,
-      annual_escalation_pct REAL NOT NULL DEFAULT 5,
-      min_lease_months INTEGER NOT NULL DEFAULT 24,
-      negotiable INTEGER NOT NULL DEFAULT 1,
-      estimated_cap_rate_pct REAL NOT NULL DEFAULT 7.2,
-      zoning_authority TEXT NOT NULL DEFAULT 'RAJUK',
-      fire_noc_verified INTEGER NOT NULL DEFAULT 0,
-      dife_compliant INTEGER NOT NULL DEFAULT 0,
-      leed_certified TEXT,
-      trade_license_eligible INTEGER NOT NULL DEFAULT 1,
-      verification_status TEXT NOT NULL DEFAULT 'UNVERIFIED',
-      verification_notes TEXT,
-      boost_tier TEXT NOT NULL DEFAULT 'STANDARD',
-      boost_expires_at TEXT,
-      nda_required_for_docs INTEGER NOT NULL DEFAULT 1,
-      documents_json TEXT NOT NULL DEFAULT '[]',
-      views_count INTEGER NOT NULL DEFAULT 0,
-      inquiries_count INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'ACTIVE',
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS saved_spaces (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL REFERENCES users(id),
-      space_id TEXT NOT NULL REFERENCES spaces(id),
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS deals (
-      id TEXT PRIMARY KEY,
-      deal_code TEXT NOT NULL UNIQUE,
-      space_id TEXT NOT NULL REFERENCES spaces(id),
-      buyer_id TEXT NOT NULL REFERENCES users(id),
-      seller_id TEXT NOT NULL REFERENCES users(id),
-      stage TEXT NOT NULL DEFAULT 'INQUIRY',
-      requested_sqft INTEGER NOT NULL,
-      selected_unit_label TEXT,
-      offered_price_bdt REAL NOT NULL,
-      offered_advance_months INTEGER NOT NULL DEFAULT 6,
-      proposed_term_months INTEGER NOT NULL DEFAULT 36,
-      rent_free_fitout_days INTEGER NOT NULL DEFAULT 30,
-      viewing_date TEXT,
-      viewing_type TEXT,
-      nda_signed_at TEXT,
-      nda_signer_name TEXT,
-      escrow_amount_bdt REAL NOT NULL DEFAULT 0,
-      platform_fee_bdt REAL NOT NULL DEFAULT 0,
-      notes TEXT,
-      created_at TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS deal_messages (
-      id TEXT PRIMARY KEY,
-      deal_id TEXT NOT NULL REFERENCES deals(id),
-      sender_id TEXT NOT NULL REFERENCES users(id),
-      sender_role TEXT NOT NULL,
-      message_type TEXT NOT NULL DEFAULT 'CHAT',
-      body TEXT NOT NULL,
-      metadata_json TEXT,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS payments (
-      id TEXT PRIMARY KEY,
-      reference_code TEXT NOT NULL UNIQUE,
-      user_id TEXT NOT NULL REFERENCES users(id),
-      space_id TEXT REFERENCES spaces(id),
-      deal_id TEXT REFERENCES deals(id),
-      payment_type TEXT NOT NULL,
-      method TEXT NOT NULL,
-      amount_bdt REAL NOT NULL,
-      platform_fee_bdt REAL NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'COMPLETED',
-      payer_phone_or_account TEXT NOT NULL,
-      description TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS platform_settings (
-      key TEXT PRIMARY KEY,
-      value TEXT NOT NULL,
-      updated_at TEXT NOT NULL
-    );
-  `);
-}
+const DEMO_USER_IDS = ["usr-buyer-1", "usr-seller-1", "usr-broker-1", "usr-admin-1"];
 
 async function seed() {
   const isReset = process.argv.includes("--reset");
-  await ensureTables();
+  await ensureDbReady();
 
   if (isReset) {
     await client.executeMultiple(`
+      DELETE FROM admin_audit_logs;
+      DELETE FROM password_reset_tokens;
       DELETE FROM deal_messages;
       DELETE FROM payments;
       DELETE FROM deals;
@@ -171,13 +31,35 @@ async function seed() {
     `);
   }
 
+  const now = new Date().toISOString();
   const existingUsers = await db.select().from(users);
   if (existingUsers.length > 0 && !isReset) {
-    console.log("Database already seeded. Run with --reset to re-seed.");
+    await db
+      .update(users)
+      .set({
+        status: "ACTIVE",
+        onboardingCompleted: true,
+        kycStatus: "VERIFIED",
+        updatedAt: now,
+      })
+      .where(inArray(users.id, DEMO_USER_IDS));
+
+    await db
+      .insert(platformSettings)
+      .values([
+        { key: "featured_boost_price_bdt", value: "5000", updatedAt: now },
+        { key: "signature_boost_price_bdt", value: "15000", updatedAt: now },
+        { key: "verification_audit_price_bdt", value: "12500", updatedAt: now },
+        { key: "escrow_fee_pct", value: "1.5", updatedAt: now },
+        { key: "flex_booking_fee_pct", value: "8.0", updatedAt: now },
+        { key: "usd_exchange_rate", value: "121.5", updatedAt: now },
+      ])
+      .onConflictDoNothing();
+
+    console.log("Database already seeded. Demo users & default settings verified.");
     return;
   }
 
-  const now = new Date().toISOString();
   const passwordHash = await bcrypt.hash("Demo@2026", 10);
 
   const demoUsers = [
@@ -188,13 +70,21 @@ async function seed() {
       phone: "+880 1711-842910",
       passwordHash,
       role: "BUYER" as const,
+      status: "ACTIVE" as const,
       companyName: "Pathway FinTech Bangladesh Ltd.",
       tradeLicenseNo: "TRAD/DNCC/048291/2025",
+      nidNumber: null,
       nidVerified: true,
+      kycStatus: "VERIFIED" as const,
+      kycNotes: "Verified corporate buyer demo account.",
+      onboardingCompleted: true,
+      tokenVersion: 1,
       subscriptionTier: "FREE" as const,
       avatarColor: "#0EA5E9",
       bio: "VP of Expansion scouting Grade-A corporate offices and high-footfall retail lounges across Dhaka and Chattogram.",
       createdAt: "2026-08-14T09:00:00Z",
+      updatedAt: now,
+      lastLoginAt: null,
     },
     {
       id: "usr-seller-1",
@@ -203,13 +93,21 @@ async function seed() {
       phone: "+880 1819-402715",
       passwordHash,
       role: "SELLER" as const,
+      status: "ACTIVE" as const,
       companyName: "Chowdhury Commercial Holdings",
       tradeLicenseNo: "TRAD/DNCC/011904/2024",
+      nidNumber: null,
       nidVerified: true,
+      kycStatus: "VERIFIED" as const,
+      kycNotes: "Verified institutional landlord demo account.",
+      onboardingCompleted: true,
+      tokenVersion: 1,
       subscriptionTier: "DEVELOPER_PRO" as const,
       avatarColor: "#059669",
       bio: "Institutional commercial landlord owning Grade-A office floors in Gulshan Avenue, Banani Road 11, and Tejgaon.",
       createdAt: "2026-06-02T10:30:00Z",
+      updatedAt: now,
+      lastLoginAt: null,
     },
     {
       id: "usr-broker-1",
@@ -218,13 +116,21 @@ async function seed() {
       phone: "+880 1911-629034",
       passwordHash,
       role: "BROKER" as const,
+      status: "ACTIVE" as const,
       companyName: "Meridian CRE Advisory Dhaka",
       tradeLicenseNo: "TRAD/DSCC/082715/2025",
+      nidNumber: null,
       nidVerified: true,
+      kycStatus: "VERIFIED" as const,
+      kycNotes: "Verified commercial broker demo account.",
+      onboardingCompleted: true,
+      tokenVersion: 1,
       subscriptionTier: "GROWTH_BROKER" as const,
       avatarColor: "#D4AF6A",
       bio: "Specialist commercial broker for MNC corporate headquarters, LEED-certified RMG warehouses, and Chittagong port logistics.",
       createdAt: "2026-05-19T14:15:00Z",
+      updatedAt: now,
+      lastLoginAt: null,
     },
     {
       id: "usr-admin-1",
@@ -233,13 +139,21 @@ async function seed() {
       phone: "+880 1713-000900",
       passwordHash,
       role: "ADMIN" as const,
+      status: "ACTIVE" as const,
       companyName: "ShareYourSpace Bangladesh",
       tradeLicenseNo: "RJSC-C-194820",
+      nidNumber: null,
       nidVerified: true,
+      kycStatus: "VERIFIED" as const,
+      kycNotes: "Platform Operations & Compliance Director.",
+      onboardingCompleted: true,
+      tokenVersion: 1,
       subscriptionTier: "DEVELOPER_PRO" as const,
       avatarColor: "#10B981",
       bio: "Platform Operations & RAJUK/Fire Compliance Verification Director.",
       createdAt: "2026-01-10T08:00:00Z",
+      updatedAt: now,
+      lastLoginAt: null,
     },
   ];
 

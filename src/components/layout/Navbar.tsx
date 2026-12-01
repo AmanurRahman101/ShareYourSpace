@@ -178,6 +178,14 @@ export function Navbar() {
                   <ShieldCheck size={13} weight="fill" className="shrink-0 text-[var(--emerald)]" />
                 )}
               </Link>
+              <Link
+                href="/profile"
+                aria-label="Account profile and KYC"
+                title="Profile & KYC"
+                className="pressable hidden h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg)] xl:flex"
+              >
+                <UserCircle size={15} />
+              </Link>
               <button
                 type="button"
                 onClick={async () => {
@@ -259,6 +267,14 @@ export function Navbar() {
                   >
                     <SquaresFour size={16} />
                     {user.role === "ADMIN" ? t.admin : t.dashboard}
+                  </Link>
+                  <Link
+                    href="/profile"
+                    onClick={() => setMobileOpen(false)}
+                    className="flex items-center justify-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-4 py-2.5 text-sm font-semibold text-[var(--fg)]"
+                  >
+                    <UserCircle size={16} />
+                    Profile
                   </Link>
                   <button
                     type="button"

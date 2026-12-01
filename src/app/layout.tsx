@@ -1,6 +1,11 @@
 import type { Metadata, Viewport } from "next";
 import localFont from "next/font/local";
+import { eq } from "drizzle-orm";
 import { Toaster } from "sonner";
+import { db } from "@/db";
+import { savedSpaces } from "@/db/schema";
+import { AuthConfigError } from "@/modules/auth/jwt";
+import { getCurrentUser, type PublicUser } from "@/modules/auth/session";
 import { AppProvider } from "@/components/providers/AppProvider";
 import { SmoothScrollProvider } from "@/components/motion/SmoothScrollProvider";
 import { Navbar } from "@/components/layout/Navbar";
@@ -58,11 +63,34 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({
+async function getInitialAuth(): Promise<{
+  user: PublicUser | null | undefined;
+  savedIds: string[];
+}> {
+  try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { user: null, savedIds: [] };
+    }
+    const saved = await db
+      .select({ spaceId: savedSpaces.spaceId })
+      .from(savedSpaces)
+      .where(eq(savedSpaces.userId, user.id));
+    return { user, savedIds: saved.map((s) => s.spaceId) };
+  } catch (err) {
+    if (err instanceof AuthConfigError) {
+      throw err;
+    }
+    return { user: undefined, savedIds: [] };
+  }
+}
+
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const initialAuth = await getInitialAuth();
   return (
     <html
       lang="en"
@@ -86,7 +114,10 @@ export default function RootLayout({
         >
           Skip to main content
         </a>
-        <AppProvider>
+        <AppProvider
+          initialUser={initialAuth.user}
+          initialSavedIds={initialAuth.savedIds}
+        >
           <SmoothScrollProvider>
             <Navbar />
             <main id="main-content" className="flex-1">

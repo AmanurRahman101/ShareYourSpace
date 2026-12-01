@@ -1,9 +1,10 @@
-import { createClient } from "@libsql/client";
+import { createClient, type Client } from "@libsql/client";
 import { drizzle } from "drizzle-orm/libsql";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import * as schema from "./schema";
+import { ensureSchema } from "./migrate";
 
 function resolveLocalDbUrl(): string {
   const dataDir = path.join(process.cwd(), "data");
@@ -30,16 +31,52 @@ function resolveLocalDbUrl(): string {
 const dbUrl = process.env.DATABASE_URL || resolveLocalDbUrl();
 
 const globalForDb = globalThis as unknown as {
-  libsqlClient?: ReturnType<typeof createClient>;
+  libsqlClient?: Client;
+  schemaReadyPromise?: Promise<void> | null;
 };
 
-export const client =
+const rawClient: Client =
   globalForDb.libsqlClient ??
   createClient({
     url: dbUrl,
     authToken: process.env.DATABASE_AUTH_TOKEN,
   });
 
-globalForDb.libsqlClient = client;
+globalForDb.libsqlClient = rawClient;
+
+export function ensureDbReady(): Promise<void> {
+  if (!globalForDb.schemaReadyPromise) {
+    globalForDb.schemaReadyPromise = ensureSchema(rawClient).catch((err) => {
+      globalForDb.schemaReadyPromise = null;
+      throw err;
+    });
+  }
+  return globalForDb.schemaReadyPromise;
+}
+
+const GUARDED_METHODS = new Set([
+  "execute",
+  "batch",
+  "migrate",
+  "transaction",
+  "executeMultiple",
+  "sync",
+]);
+
+export const client: Client = new Proxy(rawClient, {
+  get(target, prop, receiver) {
+    const value = Reflect.get(target, prop, receiver);
+    if (typeof prop === "string" && GUARDED_METHODS.has(prop) && typeof value === "function") {
+      return async (...args: unknown[]) => {
+        await ensureDbReady();
+        return (value as (...a: unknown[]) => unknown).apply(target, args);
+      };
+    }
+    if (typeof value === "function") {
+      return value.bind(target);
+    }
+    return value;
+  },
+});
 
 export const db = drizzle(client, { schema });

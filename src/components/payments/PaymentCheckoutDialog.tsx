@@ -122,6 +122,12 @@ export function PaymentCheckoutDialog() {
 
   const activeMethod = METHODS.find((m) => m.id === method) ?? METHODS[0];
 
+  const handleDoneAndClose = () => {
+    const doneCallback = receipt ? checkoutIntent?.onDone : undefined;
+    closeCheckout();
+    doneCallback?.();
+  };
+
   return (
     <dialog
       ref={dialogRef}
@@ -134,15 +140,15 @@ export function PaymentCheckoutDialog() {
           <div className="flex items-start justify-between gap-4 border-b border-[var(--border)] pb-4">
             <div>
               <h1 id="checkout-heading" className="text-xl font-medium text-[var(--fg)]">
-                {receipt ? "Transaction Confirmed" : checkoutIntent.title}
+                {checkoutIntent.title}
               </h1>
               <p className="mt-1 text-sm text-[var(--fg-muted)]">
-                {checkoutIntent.description}
+                {receipt ? "Transaction Confirmed" : checkoutIntent.description}
               </p>
             </div>
             <button
               type="button"
-              onClick={closeCheckout}
+              onClick={handleDoneAndClose}
               aria-label="Close payment window"
               className="pressable flex h-8 w-8 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
             >
@@ -183,7 +189,7 @@ export function PaymentCheckoutDialog() {
 
               <button
                 type="button"
-                onClick={closeCheckout}
+                onClick={handleDoneAndClose}
                 className="btn-pill-primary w-full py-3 text-sm"
               >
                 <Receipt size={17} weight="bold" />

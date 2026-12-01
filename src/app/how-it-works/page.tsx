@@ -70,7 +70,7 @@ export default function HowItWorksPage() {
               Ready to explore audited spaces or request verification?
             </h2>
             <p className="mt-2 text-sm text-[var(--fg-muted)]">
-              Use our 1-Click Demo Personas to inspect the live Buyer Deal Room, Seller Dashboard, or Admin Compliance Queue.
+              Create an account or explore with a non-admin sample Buyer, Landlord, or Broker account to test live Deal Rooms and the Command Dashboard.
             </p>
           </div>
           <div className="flex flex-wrap gap-3">
@@ -85,7 +85,7 @@ export default function HowItWorksPage() {
               href="/auth"
               className="btn-pill-secondary px-5 py-3 text-sm"
             >
-              <span>Open Demo Accounts</span>
+              <span>Sign In or Try Sample Accounts</span>
             </Link>
           </div>
         </div>

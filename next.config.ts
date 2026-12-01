@@ -6,7 +6,7 @@ const nextConfig: NextConfig = {
   },
   serverExternalPackages: ["@libsql/client"],
   outputFileTracingIncludes: {
-    "/*": ["./data/**/*"],
+    "/**/*": ["./data/**/*"],
     "/api/**/*": ["./data/**/*"],
   },
 };

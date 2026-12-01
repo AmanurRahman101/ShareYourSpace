@@ -1,16 +1,27 @@
 import { NextResponse } from "next/server";
-import { desc, eq, or } from "drizzle-orm";
+import { desc, eq, inArray, or } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
 import { deals, spaces, users } from "@/db/schema";
-import { getCurrentUser } from "@/modules/auth/session";
+import { DomainError } from "@/lib/errors";
+import { jsonError, parseBody, requireUser } from "@/modules/auth/guards";
 import { createOrOpenDeal } from "@/modules/deals/engine";
+
+const createDealSchema = z.object({
+  spaceId: z.string().trim().min(1, "spaceId is required."),
+  requestedSqft: z.number().finite().positive().optional(),
+  selectedUnitLabel: z.string().trim().max(160).optional(),
+  offeredPriceBdt: z.number().finite().positive().optional(),
+  message: z.string().trim().max(2000).optional(),
+  viewingDate: z.string().trim().max(80).optional(),
+  viewingType: z.enum(["IN_PERSON", "VIRTUAL_360"]).optional(),
+});
 
 export async function GET() {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ deals: [] });
-    }
+    const auth = await requireUser();
+    if (auth.error) return auth.error;
+    const user = auth.user;
 
     const allDeals =
       user.role === "ADMIN"
@@ -21,10 +32,31 @@ export async function GET() {
             .where(or(eq(deals.buyerId, user.id), eq(deals.sellerId, user.id)))
             .orderBy(desc(deals.updatedAt));
 
-    const allUsers = await db.select().from(users);
-    const allSpaces = await db.select().from(spaces);
-    const userMap = new Map(allUsers.map((u) => [u.id, u]));
-    const spaceMap = new Map(allSpaces.map((s) => [s.id, s]));
+    if (allDeals.length === 0) {
+      return NextResponse.json({ deals: [] });
+    }
+
+    const spaceIds = Array.from(new Set(allDeals.map((d) => d.spaceId)));
+    const userIds = Array.from(
+      new Set(allDeals.flatMap((d) => [d.buyerId, d.sellerId]))
+    );
+
+    const [matchedSpaces, matchedUsers] = await Promise.all([
+      db.select().from(spaces).where(inArray(spaces.id, spaceIds)),
+      db
+        .select({
+          id: users.id,
+          name: users.name,
+          companyName: users.companyName,
+          phone: users.phone,
+          avatarColor: users.avatarColor,
+        })
+        .from(users)
+        .where(inArray(users.id, userIds)),
+    ]);
+
+    const userMap = new Map(matchedUsers.map((u) => [u.id, u]));
+    const spaceMap = new Map(matchedSpaces.map((s) => [s.id, s]));
 
     const enriched = allDeals.map((d) => {
       const sp = spaceMap.get(d.spaceId);
@@ -46,44 +78,44 @@ export async function GET() {
               status: sp.status,
             }
           : null,
-        buyer: buyer
-          ? { id: buyer.id, name: buyer.name, companyName: buyer.companyName, phone: buyer.phone, avatarColor: buyer.avatarColor }
-          : null,
-        seller: seller
-          ? { id: seller.id, name: seller.name, companyName: seller.companyName, phone: seller.phone, avatarColor: seller.avatarColor }
-          : null,
+        buyer: buyer ?? null,
+        seller: seller ?? null,
       };
     });
 
     return NextResponse.json({ deals: enriched });
   } catch (err) {
     console.error("GET /api/deals error:", err);
-    return NextResponse.json({ error: "Failed to load deals." }, { status: 500 });
+    return jsonError("Failed to load deals.", 500);
   }
 }
 
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Please sign in to open a Deal Room or schedule a viewing." }, { status: 401 });
-    }
+    const auth = await requireUser();
+    if (auth.error) return auth.error;
+    const user = auth.user;
 
-    const body = await request.json();
+    const parsed = await parseBody(request, createDealSchema);
+    if (parsed.error) return parsed.error;
+
     const deal = await createOrOpenDeal({
-      spaceId: body.spaceId,
+      spaceId: parsed.data.spaceId,
       buyer: user,
-      requestedSqft: Number(body.requestedSqft || 0),
-      selectedUnitLabel: body.selectedUnitLabel,
-      offeredPriceBdt: Number(body.offeredPriceBdt || 0),
-      message: body.message,
-      viewingDate: body.viewingDate,
-      viewingType: body.viewingType,
+      requestedSqft: parsed.data.requestedSqft,
+      selectedUnitLabel: parsed.data.selectedUnitLabel,
+      offeredPriceBdt: parsed.data.offeredPriceBdt,
+      message: parsed.data.message,
+      viewingDate: parsed.data.viewingDate,
+      viewingType: parsed.data.viewingType,
     });
 
     return NextResponse.json({ deal }, { status: 201 });
   } catch (err) {
+    if (err instanceof DomainError) {
+      return jsonError(err.message, err.status);
+    }
     const msg = err instanceof Error ? err.message : "Could not create deal.";
-    return NextResponse.json({ error: msg }, { status: 400 });
+    return jsonError(msg, 400);
   }
 }

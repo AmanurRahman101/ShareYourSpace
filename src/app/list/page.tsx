@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
@@ -14,10 +15,22 @@ import {
 } from "@phosphor-icons/react";
 import { toast } from "sonner";
 import { useApp } from "@/components/providers/AppProvider";
-import { InteractiveCommercialMap } from "@/components/map/InteractiveCommercialMap";
 import { computeTrueOccupancyCost } from "@/modules/catalog/finance";
 import { formatMoney, SQFT_PER_KATHA } from "@/modules/i18n/format";
 import { cn } from "@/lib/utils";
+
+const InteractiveCommercialMap = dynamic(
+  () =>
+    import("@/components/map/InteractiveCommercialMap").then(
+      (m) => m.InteractiveCommercialMap
+    ),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="h-[340px] w-full animate-pulse bg-[var(--bg-subtle)]" />
+    ),
+  }
+);
 
 const ZONE_PRESETS: Record<string, { city: string; lat: number; lng: number; mrt: string }> = {
   "Gulshan 2": { city: "Dhaka", lat: 23.7949, lng: 90.4143, mrt: "Hatirjheel / Farmgate Link" },
@@ -58,9 +71,20 @@ const AMENITY_CHOICES = [
 
 export default function ListSpaceWizardPage() {
   const router = useRouter();
-  const { user, loginDemo, openCheckout, currency, locale } = useApp();
+  const {
+    user,
+    authLoading,
+    loginDemo,
+    openAuthModal,
+    openCheckout,
+    platformSettings,
+    currency,
+    locale,
+  } = useApp();
 
+  const [hydrated, setHydrated] = useState(false);
   const [step, setStep] = useState(1);
+  const [stepError, setStepError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [published, setPublished] = useState<{ id: string; slug: string; title: string } | null>(null);
 
@@ -70,6 +94,16 @@ export default function ListSpaceWizardPage() {
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
   const [description, setDescription] = useState("");
+
+  useEffect(() => {
+    const titleEl = document.getElementById("sp-title") as HTMLInputElement | null;
+    const summaryEl = document.getElementById("sp-summary") as HTMLInputElement | null;
+    const descEl = document.getElementById("sp-desc") as HTMLTextAreaElement | null;
+    if (titleEl?.value) setTitle(titleEl.value);
+    if (summaryEl?.value) setSummary(summaryEl.value);
+    if (descEl?.value) setDescription(descEl.value);
+    setHydrated(true);
+  }, []);
 
   const [zone, setZone] = useState("Gulshan 2");
   const [city, setCity] = useState("Dhaka");
@@ -150,11 +184,41 @@ export default function ListSpaceWizardPage() {
     setAmenities((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
   }
 
-  async function handlePublish() {
-    if (!user) {
-      toast.info("Sign in as a Landlord or Broker to publish.");
+  function validateStep(currentStep: number): boolean {
+    if (currentStep === 1) {
+      if (title.trim().length < 4) {
+        setStepError("Listing headline is required (at least 4 characters).");
+        return false;
+      }
+    } else if (currentStep === 2) {
+      if (address.trim().length < 4) {
+        setStepError("Exact street or plot address is required.");
+        return false;
+      }
+    } else if (currentStep === 3) {
+      if (!Number.isFinite(totalAreaSqft) || totalAreaSqft < 100) {
+        setStepError("Total commercial area must be at least 100 sqft.");
+        return false;
+      }
+    } else if (currentStep === 4) {
+      if (!Number.isFinite(priceAmountBdt) || priceAmountBdt <= 0) {
+        setStepError("Asking price must be greater than 0 BDT.");
+        return false;
+      }
+    }
+    setStepError(null);
+    return true;
+  }
+
+  function goToStep(targetStep: number) {
+    if (targetStep > step && !validateStep(step)) {
       return;
     }
+    setStepError(null);
+    setStep(targetStep);
+  }
+
+  async function submitListing() {
     setSubmitting(true);
     try {
       const res = await fetch("/api/spaces", {
@@ -221,6 +285,37 @@ export default function ListSpaceWizardPage() {
     }
   }
 
+  async function handlePublish() {
+    if (!validateStep(1) || !validateStep(2) || !validateStep(3) || !validateStep(4)) {
+      return;
+    }
+    let activeUser = user;
+    if (!activeUser && authLoading) {
+      try {
+        const meRes = await fetch("/api/auth/me", { cache: "no-store" });
+        if (meRes.ok) {
+          const meData = await meRes.json().catch(() => ({}));
+          activeUser = meData.user ?? null;
+        }
+      } catch {
+        activeUser = null;
+      }
+    }
+    if (!activeUser) {
+      openAuthModal({
+        mode: "login",
+        title: "Sign in to publish your listing",
+        description:
+          "Sign in as a Landlord or Broker to publish this commercial space live onto the 3D map.",
+        pendingAction: async () => {
+          await submitListing();
+        },
+      });
+      return;
+    }
+    await submitListing();
+  }
+
   if (published) {
     return (
       <div className="min-h-[calc(100dvh-72px)] bg-[var(--bg)] py-16">
@@ -244,18 +339,18 @@ export default function ListSpaceWizardPage() {
                   openCheckout({
                     title: "Boost to Signature 3D Spotlight",
                     description: `Top corridor placement & illuminated champagne pin for ${published.title}.`,
-                    amountBdt: 15000,
+                    amountBdt: platformSettings.signature_boost_price_bdt,
                     paymentType: "LISTING_BOOST",
                     spaceId: published.id,
                     metadata: { boostTier: "SIGNATURE" },
-                    onSuccess: () => router.push(`/spaces/${published.slug}`),
+                    onDone: () => router.push(`/spaces/${published.slug}`),
                   })
                 }
                 className="pressable rounded-2xl border border-[var(--champagne)]/50 bg-[var(--champagne-soft)] p-4 text-left"
               >
                 <div className="flex items-center gap-2 text-sm font-bold text-[var(--fg)]">
                   <Sparkle size={18} weight="fill" className="text-[var(--champagne)]" />
-                  Signature Boost (৳15,000)
+                  Signature Boost ({formatMoney(platformSettings.signature_boost_price_bdt, currency, locale, false, platformSettings.usd_exchange_rate)})
                 </div>
                 <p className="mt-1 text-xs text-[var(--fg-muted)]">
                   30-day top placement + gold 3D map pin via bKash / Nagad.
@@ -268,17 +363,17 @@ export default function ListSpaceWizardPage() {
                   openCheckout({
                     title: "Order Physical & RAJUK Verification",
                     description: `On-site laser sqft measurement, Fire NOC check & Verified Shield for ${published.title}.`,
-                    amountBdt: 12500,
+                    amountBdt: platformSettings.verification_audit_price_bdt,
                     paymentType: "VERIFICATION_AUDIT",
                     spaceId: published.id,
-                    onSuccess: () => router.push(`/spaces/${published.slug}`),
+                    onDone: () => router.push(`/spaces/${published.slug}`),
                   })
                 }
                 className="pressable rounded-2xl border border-[var(--emerald)]/40 bg-[var(--emerald-soft)] p-4 text-left"
               >
                 <div className="flex items-center gap-2 text-sm font-bold text-[var(--fg)]">
                   <SealCheck size={18} weight="fill" className="text-[var(--emerald)]" />
-                  Order SYS Audit (৳12,500)
+                  Order SYS Audit ({formatMoney(platformSettings.verification_audit_price_bdt, currency, locale, false, platformSettings.usd_exchange_rate)})
                 </div>
                 <p className="mt-1 text-xs text-[var(--fg-muted)]">
                   Unlock Verified Trust Shield (3x higher corporate LOIs).
@@ -331,7 +426,7 @@ export default function ListSpaceWizardPage() {
         </div>
 
         {/* Step Progress Track */}
-        <div className="mt-7 grid grid-cols-5 gap-2">
+        <div className="mt-7 grid grid-cols-2 gap-2 sm:grid-cols-5">
           {["1. Intent", "2. Map Pin", "3. Specs", "4. Pricing", "5. Media"].map((label, idx) => {
             const s = idx + 1;
             const active = s === step;
@@ -340,7 +435,7 @@ export default function ListSpaceWizardPage() {
               <button
                 key={label}
                 type="button"
-                onClick={() => setStep(s)}
+                onClick={() => goToStep(s)}
                 className={cn(
                   "pressable rounded-full border px-3 py-2 text-center text-xs font-medium transition-colors",
                   active
@@ -357,6 +452,14 @@ export default function ListSpaceWizardPage() {
         </div>
 
         <div className="mt-6 rounded-[28px] border border-[var(--border)] bg-[var(--bg-card)] p-6 sm:p-8">
+          {stepError && (
+            <div
+              role="alert"
+              className="mb-5 rounded-2xl border border-[var(--danger)]/40 bg-[var(--danger-soft)] px-4 py-3 text-xs font-medium text-[var(--danger)]"
+            >
+              {stepError}
+            </div>
+          )}
           {/* STEP 1: INTENT & IDENTITY */}
           {step === 1 && (
             <div className="space-y-6">
@@ -433,7 +536,10 @@ export default function ListSpaceWizardPage() {
                   type="text"
                   required
                   value={title}
-                  onChange={(e) => setTitle(e.target.value)}
+                  onChange={(e) => {
+                    setTitle(e.target.value);
+                    if (stepError) setStepError(null);
+                  }}
                   placeholder="e.g. Gulshan Avenue Level 9 Grade-A Corporate Floorplate"
                   className="field-input"
                 />
@@ -929,7 +1035,8 @@ export default function ListSpaceWizardPage() {
             {step < 5 ? (
               <button
                 type="button"
-                onClick={() => setStep((s) => Math.min(5, s + 1))}
+                disabled={!hydrated}
+                onClick={() => goToStep(Math.min(5, step + 1))}
                 className="btn-pill-primary inline-flex items-center gap-1.5 px-6 py-2.5 text-sm"
               >
                 Continue

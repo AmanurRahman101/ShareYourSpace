@@ -1,13 +1,19 @@
 import { NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
+import { z } from "zod";
 import { db } from "@/db";
 import { savedSpaces, spaces } from "@/db/schema";
-import { getCurrentUser } from "@/modules/auth/session";
+import { jsonError, parseBody, requireUser } from "@/modules/auth/guards";
 import { generateId } from "@/lib/utils";
 
+const toggleSavedSchema = z.object({
+  spaceId: z.string().trim().min(1, "spaceId is required"),
+});
+
 export async function GET() {
-  const user = await getCurrentUser();
-  if (!user) return NextResponse.json({ saved: [] });
+  const auth = await requireUser();
+  if (auth.error) return auth.error;
+  const user = auth.user;
 
   const rows = await db
     .select({
@@ -22,14 +28,23 @@ export async function GET() {
 }
 
 export async function POST(request: Request) {
-  const user = await getCurrentUser();
-  if (!user) {
-    return NextResponse.json({ error: "Please sign in to save spaces." }, { status: 401 });
-  }
+  const auth = await requireUser();
+  if (auth.error) return auth.error;
+  const user = auth.user;
 
-  const { spaceId } = await request.json();
-  if (!spaceId) {
-    return NextResponse.json({ error: "spaceId is required" }, { status: 400 });
+  const parsed = await parseBody(request, toggleSavedSchema);
+  if (parsed.error) return parsed.error;
+
+  const { spaceId } = parsed.data;
+
+  const [targetSpace] = await db
+    .select({ id: spaces.id })
+    .from(spaces)
+    .where(eq(spaces.id, spaceId))
+    .limit(1);
+
+  if (!targetSpace) {
+    return jsonError("Commercial space not found.", 404);
   }
 
   const [existing] = await db

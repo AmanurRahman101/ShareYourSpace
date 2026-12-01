@@ -86,7 +86,7 @@ interface DealRoomData {
 export default function DealRoomPage() {
   const params = useParams();
   const dealId = String(params.id || "");
-  const { user, currency, locale, areaUnit, openCheckout } = useApp();
+  const { user, authLoading, currency, locale, areaUnit, openCheckout } = useApp();
 
   const [data, setData] = useState<DealRoomData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -119,8 +119,20 @@ export default function DealRoomPage() {
   }, [dealId]);
 
   useEffect(() => {
+    if (!authLoading && !user) {
+      const target = `${window.location.pathname}${window.location.search}`;
+      window.location.replace(`/auth?next=${encodeURIComponent(target)}`);
+    }
+  }, [authLoading, user]);
+
+  useEffect(() => {
+    if (authLoading) return;
+    if (!user) {
+      setLoading(false);
+      return;
+    }
     loadDeal();
-  }, [loadDeal]);
+  }, [authLoading, user, loadDeal]);
 
   async function runAction(payload: Record<string, unknown>, okMsg: string) {
     setBusy(true);
@@ -295,12 +307,12 @@ export default function DealRoomPage() {
                 value={chatText}
                 onChange={(e) => setChatText(e.target.value)}
                 placeholder="Write a message to counterparty..."
-                className="field-input flex-1"
+                className="field-input min-w-0 flex-1"
               />
               <button
                 type="submit"
                 disabled={busy}
-                className="btn-pill-primary flex h-11 items-center gap-1.5 px-5 text-sm"
+                className="btn-pill-primary flex h-11 shrink-0 items-center gap-1.5 px-5 text-sm"
               >
                 <PaperPlaneRight size={17} weight="bold" />
                 Send

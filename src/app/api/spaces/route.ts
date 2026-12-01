@@ -3,52 +3,63 @@ import { eq, desc } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { spaces, users } from "@/db/schema";
+import { parseBody, requireUser } from "@/modules/auth/guards";
 import { getCurrentUser } from "@/modules/auth/session";
 import { generateId, safeJsonParse, slugify } from "@/lib/utils";
 import { getNormalizedMonthlyRentBdt } from "@/modules/catalog/finance";
 
-const createSpaceSchema = z.object({
-  title: z.string().min(6, "Title should be at least 6 characters."),
-  titleBn: z.string().optional(),
-  summary: z.string().min(10, "Add a concise highlight summary."),
-  description: z.string().min(20, "Provide clear space details."),
-  transactionType: z.enum(["BUY", "LEASE", "RENT", "SHARE", "JV"]),
-  category: z.enum(["OFFICE", "RETAIL", "WAREHOUSE", "INDUSTRIAL", "COWORKING", "LAND"]),
-  city: z.string().min(2),
-  zone: z.string().min(2),
-  address: z.string().min(5),
-  lat: z.number(),
-  lng: z.number(),
-  nearestMrtStation: z.string().optional(),
-  mrtDistanceMeters: z.number().optional(),
-  totalAreaSqft: z.number().positive(),
-  minDivisibleSqft: z.number().optional(),
-  floorNumber: z.string().min(1),
-  totalFloors: z.number().int().min(0).default(1),
-  buildingGrade: z.enum(["A+", "A", "B", "C"]).default("A"),
-  powerLoadKva: z.number().min(0).default(250),
-  generatorBackupPct: z.number().min(0).max(100).default(100),
-  parkingSlots: z.number().min(0).default(2),
-  approachRoadWidthFt: z.number().min(10).default(60),
-  ceilingHeightFt: z.number().min(0).default(11.5),
-  liftsCount: z.number().min(0).default(2),
-  amenities: z.array(z.string()).default([]),
-  heroImage: z.string().min(1),
-  priceAmountBdt: z.number().positive(),
-  priceUnit: z.enum(["TOTAL", "PER_SQFT_MO", "PER_MONTH", "PER_DESK_MO", "PER_DAY"]),
-  advanceMonths: z.number().min(0).default(6),
-  salamiAmountBdt: z.number().min(0).default(0),
-  serviceChargePerSqftBdt: z.number().min(0).default(15),
-  annualEscalationPct: z.number().min(0).default(5),
-  minLeaseMonths: z.number().min(0).default(24),
-  negotiable: z.boolean().default(true),
-  zoningAuthority: z.enum(["RAJUK", "CDA", "KDA", "BEPZA", "CITY_CORP", "SCC"]).default("RAJUK"),
-  fireNocVerified: z.boolean().default(false),
-  difeCompliant: z.boolean().default(false),
-  leedCertified: z.string().nullable().optional(),
-  tradeLicenseEligible: z.boolean().default(true),
-  ndaRequiredForDocs: z.boolean().default(false),
-});
+const createSpaceSchema = z
+  .object({
+    title: z.string().trim().min(6, "Title should be at least 6 characters."),
+    titleBn: z.string().trim().optional(),
+    summary: z.string().trim().min(10, "Add a concise highlight summary."),
+    description: z.string().trim().min(20, "Provide clear space details."),
+    transactionType: z.enum(["BUY", "LEASE", "RENT", "SHARE", "JV"]),
+    category: z.enum(["OFFICE", "RETAIL", "WAREHOUSE", "INDUSTRIAL", "COWORKING", "LAND"]),
+    city: z.string().trim().min(2),
+    zone: z.string().trim().min(2),
+    address: z.string().trim().min(5),
+    lat: z.number().finite().min(-90).max(90),
+    lng: z.number().finite().min(-180).max(180),
+    nearestMrtStation: z.string().trim().optional(),
+    mrtDistanceMeters: z.number().int().min(0).optional(),
+    totalAreaSqft: z.number().finite().positive(),
+    minDivisibleSqft: z.number().finite().positive().optional(),
+    floorNumber: z.string().trim().min(1),
+    totalFloors: z.number().int().min(0).default(1),
+    buildingGrade: z.enum(["A+", "A", "B", "C"]).default("A"),
+    powerLoadKva: z.number().finite().min(0).default(250),
+    generatorBackupPct: z.number().finite().min(0).max(100).default(100),
+    parkingSlots: z.number().finite().min(0).default(2),
+    approachRoadWidthFt: z.number().finite().min(10).default(60),
+    ceilingHeightFt: z.number().finite().min(0).default(11.5),
+    liftsCount: z.number().finite().min(0).default(2),
+    amenities: z.array(z.string()).default([]),
+    heroImage: z.string().trim().min(1),
+    priceAmountBdt: z.number().finite().positive(),
+    priceUnit: z.enum(["TOTAL", "PER_SQFT_MO", "PER_MONTH", "PER_DESK_MO", "PER_DAY"]),
+    advanceMonths: z.number().finite().min(0).default(6),
+    salamiAmountBdt: z.number().finite().min(0).default(0),
+    serviceChargePerSqftBdt: z.number().finite().min(0).default(15),
+    annualEscalationPct: z.number().finite().min(0).default(5),
+    minLeaseMonths: z.number().finite().min(0).default(24),
+    negotiable: z.boolean().default(true),
+    zoningAuthority: z.enum(["RAJUK", "CDA", "KDA", "BEPZA", "CITY_CORP", "SCC"]).default("RAJUK"),
+    fireNocVerified: z.boolean().default(false),
+    difeCompliant: z.boolean().default(false),
+    leedCertified: z.string().nullable().optional(),
+    tradeLicenseEligible: z.boolean().default(true),
+    ndaRequiredForDocs: z.boolean().default(false),
+  })
+  .refine(
+    (data) =>
+      data.minDivisibleSqft === undefined ||
+      data.minDivisibleSqft <= data.totalAreaSqft,
+    {
+      message: "Minimum divisible area cannot exceed total area.",
+      path: ["minDivisibleSqft"],
+    }
+  );
 
 export async function GET(request: Request) {
   try {
@@ -97,6 +108,15 @@ export async function GET(request: Request) {
 
     if (!includeAll) {
       items = items.filter((s) => s.status !== "ARCHIVED");
+    } else {
+      const currentUser = await getCurrentUser();
+      if (!currentUser) {
+        items = items.filter((s) => s.status !== "ARCHIVED");
+      } else if (currentUser.role !== "ADMIN") {
+        items = items.filter(
+          (s) => s.status !== "ARCHIVED" || s.ownerId === currentUser.id
+        );
+      }
     }
     if (ownerId) {
       items = items.filter((s) => s.ownerId === ownerId);
@@ -181,19 +201,12 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   try {
-    const user = await getCurrentUser();
-    if (!user) {
-      return NextResponse.json({ error: "Please sign in to publish a commercial space." }, { status: 401 });
-    }
+    const auth = await requireUser();
+    if (auth.error) return auth.error;
+    const user = auth.user;
 
-    const body = await request.json();
-    const parsed = createSpaceSchema.safeParse(body);
-    if (!parsed.success) {
-      return NextResponse.json(
-        { error: parsed.error.issues[0]?.message || "Please check required fields." },
-        { status: 400 }
-      );
-    }
+    const parsed = await parseBody(request, createSpaceSchema);
+    if (parsed.error) return parsed.error;
 
     const d = parsed.data;
     const id = generateId("spc");

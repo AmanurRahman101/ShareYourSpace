@@ -4,31 +4,26 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Check, ShieldCheck, Sparkle, Vault, Buildings } from "@phosphor-icons/react";
-import { toast } from "sonner";
 import { useApp } from "@/components/providers/AppProvider";
 import { formatMoney } from "@/modules/i18n/format";
 
 export default function PricingPage() {
   const router = useRouter();
-  const { user, currency, locale, openCheckout } = useApp();
+  const { user, currency, locale, openCheckout, platformSettings } = useApp();
+  const usdRate = platformSettings.usd_exchange_rate;
 
   function triggerSubscription(
     tier: "GROWTH_BROKER" | "DEVELOPER_PRO",
     amountBdt: number,
     title: string
   ) {
-    if (!user) {
-      toast.info("Sign in first (or use 1-Click Demo Login) to activate a Pro tier.");
-      router.push("/auth");
-      return;
-    }
     openCheckout({
       title: `Activate ${title}`,
       description: `Monthly subscription via bKash, Nagad, SSLCommerz or Bank RTGS.`,
       amountBdt,
       paymentType: "SUBSCRIPTION",
       metadata: { subscriptionTier: tier },
-      onSuccess: () => router.push("/dashboard"),
+      onDone: () => router.push("/dashboard"),
     });
   }
 
@@ -171,9 +166,9 @@ export default function PricingPage() {
           <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
               <Sparkle size={22} weight="duotone" className="text-[var(--champagne)]" />
-              <h3 className="mt-3 text-base font-bold text-[var(--fg)]">Corridor Boosts</h3>
-              <div className="tabular mt-1 text-lg font-bold text-[var(--emerald)]">
-                {formatMoney(5000, currency, locale, false)} / {formatMoney(15000, currency, locale, false)}
+              <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Corridor Boosts</h3>
+              <div className="tabular mt-1 text-lg font-semibold text-[var(--emerald)]">
+                {formatMoney(platformSettings.featured_boost_price_bdt, currency, locale, false, usdRate)} / {formatMoney(platformSettings.signature_boost_price_bdt, currency, locale, false, usdRate)}
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">
                 30-day Featured or Signature champagne 3D map pin placement with instant bKash/Nagad activation.
@@ -182,9 +177,9 @@ export default function PricingPage() {
 
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
               <ShieldCheck size={22} weight="duotone" className="text-[var(--emerald)]" />
-              <h3 className="mt-3 text-base font-bold text-[var(--fg)]">SYS Verified Audit</h3>
-              <div className="tabular mt-1 text-lg font-bold text-[var(--emerald)]">
-                {formatMoney(12500, currency, locale, false)} one-time
+              <h3 className="mt-3 text-base font-medium text-[var(--fg)]">SYS Verified Audit</h3>
+              <div className="tabular mt-1 text-lg font-semibold text-[var(--emerald)]">
+                {formatMoney(platformSettings.verification_audit_price_bdt, currency, locale, false, usdRate)} one-time
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">
                 On-site laser floor measurement, RAJUK/CDA zoning check, Fire NOC audit, and HD architectural shoot.
@@ -193,9 +188,9 @@ export default function PricingPage() {
 
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
               <Vault size={22} weight="duotone" className="text-[var(--emerald)]" />
-              <h3 className="mt-3 text-base font-bold text-[var(--fg)]">LOI Token Escrow</h3>
-              <div className="tabular mt-1 text-lg font-bold text-[var(--emerald)]">
-                1.5% settlement fee
+              <h3 className="mt-3 text-base font-medium text-[var(--fg)]">LOI Token Escrow</h3>
+              <div className="tabular mt-1 text-lg font-semibold text-[var(--emerald)]">
+                {platformSettings.escrow_fee_pct}% settlement fee
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">
                 Refundable exclusivity deposit held during legal title vetting; 0% fee if title fails verification.
@@ -204,9 +199,9 @@ export default function PricingPage() {
 
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
               <Buildings size={22} weight="duotone" className="text-[var(--champagne)]" />
-              <h3 className="mt-3 text-base font-bold text-[var(--fg)]">Flex &amp; Shared Spaces</h3>
-              <div className="tabular mt-1 text-lg font-bold text-[var(--emerald)]">
-                8% service fee
+              <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Flex &amp; Shared Spaces</h3>
+              <div className="tabular mt-1 text-lg font-semibold text-[var(--emerald)]">
+                {platformSettings.flex_booking_fee_pct}% service fee
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">
                 Instant booking for shared office wings, pop-up retail shops, and flexible warehouse bays with digital licenses.
