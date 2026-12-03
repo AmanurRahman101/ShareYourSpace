@@ -40,7 +40,7 @@ export default function MapCommandPage() {
   }, [tx]);
 
   return (
-    <div className="relative h-[calc(100dvh-68px)] w-full overflow-hidden">
+    <div className="sys-map-fullscreen relative h-[calc(100dvh-68px)] w-full overflow-hidden">
       <InteractiveCommercialMap spaces={spaces} initialZoom={11.8} />
 
       {/* Bottom Floating Transaction Filter Strip (raised above mobile attribution) */}

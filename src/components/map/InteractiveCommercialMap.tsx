@@ -291,7 +291,7 @@ export function InteractiveCommercialMap({
         const pt = map.project(marker.getLngLat());
         const padX = Math.min(64, Math.max(40, Math.ceil(el.offsetWidth / 2) + 4));
         const inView =
-          pt.x >= padX && pt.x <= w - padX && pt.y >= 12 && pt.y <= h - 12;
+          pt.x >= padX && pt.x <= w - padX && pt.y >= 64 && pt.y <= h - 18;
         el.style.visibility = inView ? "visible" : "hidden";
       });
     };

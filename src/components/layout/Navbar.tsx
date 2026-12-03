@@ -166,7 +166,7 @@ export function Navbar() {
             type="button"
             onClick={toggleTheme}
             aria-label={theme === "dark" ? "Switch to daylight mode" : "Switch to dark mode"}
-            className="pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg)] sm:h-8 sm:w-8"
+            className="pressable flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--fg)] sm:h-8 sm:w-8"
           >
             {theme === "dark" ? <Sun size={16} /> : <Moon size={16} />}
           </button>

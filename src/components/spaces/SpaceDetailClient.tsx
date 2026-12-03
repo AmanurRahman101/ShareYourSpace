@@ -449,7 +449,7 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
                   </span>
                 )}
                 {space.mandateType === "MANAGED_BROKERAGE" && (
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[var(--cta)] px-3 py-0.5 text-xs font-medium text-[var(--cta-fg)]">
+                  <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-0.5 text-xs font-medium text-[var(--fg)]">
                     <ShieldCheck size={13} weight="fill" className="text-[var(--emerald)]" />
                     Managed Corporate Mandate
                   </span>

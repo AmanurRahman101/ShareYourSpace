@@ -140,15 +140,17 @@ h1, h2, h3, h4 {
 }
 
 /* Mobile-native input & control floor */
-input, textarea, select {
-  font-size: 16px;
-}
-select {
-  line-height: 1.4;
-}
-@media (min-width: 768px) {
+@layer base {
   input, textarea, select {
-    font-size: 14px;
+    font-size: 16px;
+  }
+  select {
+    line-height: 1.4;
+  }
+  @media (min-width: 768px) {
+    input, textarea, select {
+      font-size: 14px;
+    }
   }
 }
 
@@ -410,6 +412,11 @@ html[data-theme="dark"] .sys-map-pin.is-active {
 .maplibregl-ctrl-attrib {
   font-size: 11px !important;
   opacity: 0.9;
+}
+@media (max-width: 639px) {
+  .sys-map-fullscreen .maplibregl-ctrl-bottom-right .maplibregl-ctrl-group {
+    margin-bottom: 4.5rem;
+  }
 }
 
 .visually-hidden:where(:not(:focus-within, :active)) {
