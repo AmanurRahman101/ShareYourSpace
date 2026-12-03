@@ -1,32 +1,65 @@
 "use client";
 
-import React, { useMemo } from "react";
-import { ClockCounterClockwise, CurrencyCircleDollar, Vault } from "@phosphor-icons/react";
+import React, { useMemo, useState } from "react";
+import {
+  ClockCounterClockwise,
+  CurrencyCircleDollar,
+  PaintBrushBroad,
+  ShieldCheck,
+  Vault,
+} from "@phosphor-icons/react";
 import { formatMoney, type CurrencyMode, type Locale } from "@/modules/i18n/format";
 import { cn } from "@/lib/utils";
 import type {
   AdminAuditLogRow,
+  AdminDueDiligenceRow,
+  AdminMetrics,
+  AdminPartnerReferralRow,
   AdminPaymentRow,
   AdminPayoutRow,
 } from "./types";
 
 interface RevenuePayoutsTabProps {
+  metrics?: AdminMetrics;
   payments: AdminPaymentRow[];
   payouts: AdminPayoutRow[];
+  dueDiligenceOrders?: AdminDueDiligenceRow[];
+  partnerReferrals?: AdminPartnerReferralRow[];
   auditLogs: AdminAuditLogRow[];
   currency: CurrencyMode;
   locale: Locale;
   usdRate: number;
+  busyId?: string | null;
+  onPatchDueDiligence?: (
+    orderId: string,
+    payload: { status: "ORDERED" | "IN_REVIEW" | "DELIVERED"; reportSummary?: string },
+    successMsg: string
+  ) => Promise<void>;
+  onPatchReferral?: (
+    referralId: string,
+    payload: {
+      status: "NEW" | "QUALIFIED" | "CONTRACTED" | "COMMISSION_PAID";
+      notes?: string;
+    },
+    successMsg: string
+  ) => Promise<void>;
 }
 
 export function RevenuePayoutsTab({
+  metrics,
   payments,
   payouts,
+  dueDiligenceOrders = [],
+  partnerReferrals = [],
   auditLogs,
   currency,
   locale,
   usdRate,
+  busyId,
+  onPatchDueDiligence,
+  onPatchReferral,
 }: RevenuePayoutsTabProps) {
+  const [ddNotes, setDdNotes] = useState<Record<string, string>>({});
   const byGateway = useMemo(() => {
     const map = new Map<string, { gross: number; fee: number; count: number }>();
     for (const p of payments) {
@@ -55,6 +88,48 @@ export function RevenuePayoutsTab({
 
   return (
     <div className="space-y-6">
+      {/* Bangladesh CRE Commercial Pipeline Strip */}
+      {metrics && (
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
+            <div className="text-[11px] text-[var(--fg-muted)]">Brokerage Mandate Pipeline</div>
+            <div className="tabular mt-1 text-lg font-semibold text-[var(--emerald)]">
+              {formatMoney(metrics.brokeragePipelineBdt ?? 0, currency, locale, true, usdRate)}
+            </div>
+            <div className="tabular text-[11px] text-[var(--fg-subtle)]">
+              Collected: {formatMoney(metrics.brokerageCollectedBdt ?? 0, currency, locale, true, usdRate)}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
+            <div className="text-[11px] text-[var(--fg-muted)]">Fit-Out &amp; Partner Pipeline</div>
+            <div className="tabular mt-1 text-lg font-semibold text-[var(--champagne)]">
+              {formatMoney(metrics.partnerReferralPipelineBdt ?? 0, currency, locale, true, usdRate)}
+            </div>
+            <div className="text-[11px] text-[var(--fg-subtle)]">
+              {partnerReferrals.length} B2B partner referrals
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
+            <div className="text-[11px] text-[var(--fg-muted)]">Verified Lead Unlocks</div>
+            <div className="tabular mt-1 text-lg font-semibold text-[var(--fg)]">
+              {metrics.leadUnlocksCount ?? 0}
+            </div>
+            <div className="text-[11px] text-[var(--fg-subtle)]">
+              Anti-bypass credit redemptions
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
+            <div className="text-[11px] text-[var(--fg-muted)]">Buyer Legal Dossiers</div>
+            <div className="tabular mt-1 text-lg font-semibold text-[var(--fg)]">
+              {dueDiligenceOrders.length} ({metrics.pendingDueDiligence ?? 0} open)
+            </div>
+            <div className="text-[11px] text-[var(--fg-subtle)]">
+              48-hr RAJUK &amp; Khatian SLA
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Analytics Breakdown */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
         <div className="rounded-[24px] border border-[var(--border)] bg-[var(--bg-card)] p-5">
@@ -232,6 +307,176 @@ export function RevenuePayoutsTab({
             ))}
           </tbody>
         </table>
+      </div>
+
+      {/* Buyer Legal Due Diligence Fulfillment Queue */}
+      <div className="rounded-[24px] border border-[var(--border)] bg-[var(--bg-card)] p-5">
+        <h2 className="flex items-center gap-2 text-sm font-medium text-[var(--fg)]">
+          <ShieldCheck size={18} className="text-[var(--emerald)]" />
+          Buyer-Paid Legal &amp; RAJUK Due Diligence Queue ({dueDiligenceOrders.length})
+        </h2>
+        {dueDiligenceOrders.length === 0 ? (
+          <p className="mt-3 text-xs text-[var(--fg-muted)]">
+            No buyer due diligence dossiers ordered yet.
+          </p>
+        ) : (
+          <div className="mt-4 space-y-3">
+            {dueDiligenceOrders.map((order) => {
+              const isBusy = busyId === order.id;
+              const noteVal = ddNotes[order.id] ?? order.reportSummary ?? "";
+              return (
+                <div
+                  key={order.id}
+                  className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-xs"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-semibold text-[var(--fg)]">{order.spaceTitle}</span>{" "}
+                      <span className="text-[var(--fg-muted)]">
+                        &bull; Buyer: {order.buyerName} ({order.buyerEmail})
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <span className="tabular font-semibold text-[var(--emerald)]">
+                        {formatMoney(order.amountBdt, currency, locale, false, usdRate)}
+                      </span>
+                      <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--fg)]">
+                        {order.status}
+                      </span>
+                    </div>
+                  </div>
+                  <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
+                    <input
+                      type="text"
+                      value={noteVal}
+                      onChange={(e) =>
+                        setDdNotes((prev) => ({ ...prev, [order.id]: e.target.value }))
+                      }
+                      placeholder="Compliance dossier findings (RAJUK permit, Khatian chain, Fire NOC)..."
+                      aria-label={`Due diligence summary for ${order.spaceTitle}`}
+                      className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3.5 text-xs text-[var(--fg)]"
+                    />
+                    {onPatchDueDiligence && (
+                      <div className="flex flex-wrap gap-1.5">
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            onPatchDueDiligence(
+                              order.id,
+                              { status: "IN_REVIEW", reportSummary: noteVal.trim() || undefined },
+                              `Marked dossier for ${order.spaceTitle} IN REVIEW.`
+                            )
+                          }
+                          className="btn-pill-secondary h-8 px-3 text-[11px] disabled:opacity-50"
+                        >
+                          In Review
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            onPatchDueDiligence(
+                              order.id,
+                              {
+                                status: "DELIVERED",
+                                reportSummary:
+                                  noteVal.trim() ||
+                                  "RAJUK commercial occupancy, CS/RS/BS Khatian chain, and Fire NOC verified clean.",
+                              },
+                              `Delivered legal dossier to ${order.buyerName}.`
+                            )
+                          }
+                          className="btn-pill-primary h-8 px-3 text-[11px] disabled:opacity-50"
+                        >
+                          Mark Delivered
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {/* B2B Fit-Out & Compliance Partner Referrals */}
+      <div className="rounded-[24px] border border-[var(--border)] bg-[var(--bg-card)] p-5">
+        <h2 className="flex items-center gap-2 text-sm font-medium text-[var(--fg)]">
+          <PaintBrushBroad size={18} className="text-[var(--champagne)]" />
+          B2B Fit-Out &amp; Compliance Partner Referrals ({partnerReferrals.length})
+        </h2>
+        {partnerReferrals.length === 0 ? (
+          <p className="mt-3 text-xs text-[var(--fg-muted)]">
+            No commercial partner referral requests logged yet.
+          </p>
+        ) : (
+          <div className="mt-4 space-y-2.5">
+            {partnerReferrals.map((ref) => {
+              const isBusy = busyId === ref.id;
+              return (
+                <div
+                  key={ref.id}
+                  className="flex flex-col gap-3 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-xs sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0 space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-semibold text-[var(--fg)]">
+                        {ref.serviceType.replace(/_/g, " ")}
+                      </span>
+                      {ref.dealCode && (
+                        <span className="tabular text-[var(--emerald)]">{ref.dealCode}</span>
+                      )}
+                      <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--fg)]">
+                        {ref.status}
+                      </span>
+                    </div>
+                    <div className="text-[var(--fg-muted)]">
+                      Client: {ref.userName} ({ref.userEmail}) &bull; Budget:{" "}
+                      <span className="tabular font-medium text-[var(--fg)]">
+                        {formatMoney(ref.estimatedBudgetBdt, currency, locale, true, usdRate)}
+                      </span>{" "}
+                      &bull; Est. {ref.referralFeePct}% Commission:{" "}
+                      <span className="tabular font-semibold text-[var(--champagne)]">
+                        {formatMoney(ref.estimatedCommissionBdt, currency, locale, false, usdRate)}
+                      </span>
+                    </div>
+                    {ref.notes && (
+                      <div className="text-[var(--fg-subtle)]">{ref.notes}</div>
+                    )}
+                  </div>
+                  {onPatchReferral && (
+                    <select
+                      aria-label={`Referral status for ${ref.id}`}
+                      disabled={isBusy}
+                      value={ref.status}
+                      onChange={(e) =>
+                        onPatchReferral(
+                          ref.id,
+                          {
+                            status: e.target.value as
+                              | "NEW"
+                              | "QUALIFIED"
+                              | "CONTRACTED"
+                              | "COMMISSION_PAID",
+                          },
+                          `Updated partner referral status to ${e.target.value}.`
+                        )
+                      }
+                      className="h-9 shrink-0 rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--fg)]"
+                    >
+                      <option value="NEW">NEW</option>
+                      <option value="QUALIFIED">QUALIFIED</option>
+                      <option value="CONTRACTED">CONTRACTED</option>
+                      <option value="COMMISSION_PAID">COMMISSION PAID</option>
+                    </select>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* Admin Audit Trail */}

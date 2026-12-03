@@ -150,6 +150,57 @@ export default function AdminCommandCenterPage() {
     }
   }
 
+  async function patchDueDiligence(
+    orderId: string,
+    payload: { status: "ORDERED" | "IN_REVIEW" | "DELIVERED"; reportSummary?: string },
+    successMsg: string
+  ) {
+    setBusyId(orderId);
+    try {
+      const res = await fetch(`/api/admin/due-diligence/${orderId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Due diligence update failed.");
+        return;
+      }
+      toast.success(successMsg);
+      await loadOverview();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function patchReferral(
+    referralId: string,
+    payload: {
+      status: "NEW" | "QUALIFIED" | "CONTRACTED" | "COMMISSION_PAID";
+      notes?: string;
+    },
+    successMsg: string
+  ) {
+    setBusyId(referralId);
+    try {
+      const res = await fetch(`/api/admin/referrals/${referralId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Partner referral update failed.");
+        return;
+      }
+      toast.success(successMsg);
+      await loadOverview();
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   async function saveSettings(entries: Record<string, number>) {
     setSavingSettings(true);
     try {
@@ -375,12 +426,18 @@ export default function AdminCommandCenterPage() {
 
           {tab === "revenue" && (
             <RevenuePayoutsTab
+              metrics={data.metrics}
               payments={data.payments}
               payouts={data.payouts}
+              dueDiligenceOrders={data.dueDiligenceOrders}
+              partnerReferrals={data.partnerReferrals}
               auditLogs={data.auditLogs}
               currency={currency}
               locale={locale}
               usdRate={usdRate}
+              busyId={busyId}
+              onPatchDueDiligence={patchDueDiligence}
+              onPatchReferral={patchReferral}
             />
           )}
 

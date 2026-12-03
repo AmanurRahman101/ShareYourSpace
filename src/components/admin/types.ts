@@ -15,6 +15,11 @@ export interface AdminMetrics {
   totalEscrowHeldBdt: number;
   escrowHeldBdt: number;
   totalPayoutsReleasedBdt: number;
+  brokeragePipelineBdt?: number;
+  brokerageCollectedBdt?: number;
+  pendingDueDiligence?: number;
+  partnerReferralPipelineBdt?: number;
+  leadUnlocksCount?: number;
 }
 
 export interface AdminUserRow {
@@ -128,6 +133,42 @@ export interface AdminAuditLogRow {
   createdAt: string;
 }
 
+export interface AdminDueDiligenceRow {
+  id: string;
+  spaceId: string;
+  spaceTitle: string;
+  spaceSlug: string;
+  spaceZone: string;
+  buyerId: string;
+  buyerName: string;
+  buyerEmail: string;
+  paymentId: string | null;
+  status: "ORDERED" | "IN_REVIEW" | "DELIVERED";
+  amountBdt: number;
+  reportSummary: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminPartnerReferralRow {
+  id: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  spaceId: string | null;
+  spaceTitle: string | null;
+  dealId: string | null;
+  dealCode: string | null;
+  serviceType: string;
+  estimatedBudgetBdt: number;
+  referralFeePct: number;
+  estimatedCommissionBdt: number;
+  status: "NEW" | "QUALIFIED" | "CONTRACTED" | "COMMISSION_PAID";
+  notes: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface AdminOverviewData {
   metrics: AdminMetrics;
   users: AdminUserRow[];
@@ -135,6 +176,8 @@ export interface AdminOverviewData {
   deals: AdminDealRow[];
   payments: AdminPaymentRow[];
   payouts: AdminPayoutRow[];
+  dueDiligenceOrders?: AdminDueDiligenceRow[];
+  partnerReferrals?: AdminPartnerReferralRow[];
   auditLogs: AdminAuditLogRow[];
   settings: Record<string, string>;
 }

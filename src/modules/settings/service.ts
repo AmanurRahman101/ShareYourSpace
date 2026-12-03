@@ -9,6 +9,12 @@ export interface PublicSettings {
   escrow_fee_pct: number;
   flex_booking_fee_pct: number;
   usd_exchange_rate: number;
+  lead_credit_price_bdt: number;
+  due_diligence_price_bdt: number;
+  brokerage_lease_months: number;
+  brokerage_sale_fee_pct: number;
+  managed_flex_share_pct: number;
+  partner_referral_fee_pct: number;
 }
 
 export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
@@ -18,6 +24,12 @@ export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   escrow_fee_pct: 1.5,
   flex_booking_fee_pct: 8.0,
   usd_exchange_rate: 121.5,
+  lead_credit_price_bdt: 500,
+  due_diligence_price_bdt: 18500,
+  brokerage_lease_months: 1.0,
+  brokerage_sale_fee_pct: 1.5,
+  managed_flex_share_pct: 18.0,
+  partner_referral_fee_pct: 4.0,
 };
 
 export type PublicSettingKey = keyof PublicSettings;
@@ -65,6 +77,42 @@ const SETTING_BOUNDS: Record<
     max: 1000,
     allowZero: false,
     label: "USD exchange rate",
+  },
+  lead_credit_price_bdt: {
+    min: 50,
+    max: 50_000,
+    allowZero: false,
+    label: "Lead unlock credit base price (BDT)",
+  },
+  due_diligence_price_bdt: {
+    min: 500,
+    max: 500_000,
+    allowZero: false,
+    label: "Buyer legal due diligence price (BDT)",
+  },
+  brokerage_lease_months: {
+    min: 0.25,
+    max: 3,
+    allowZero: false,
+    label: "Lease brokerage commission (months of rent)",
+  },
+  brokerage_sale_fee_pct: {
+    min: 0.25,
+    max: 10,
+    allowZero: false,
+    label: "Commercial sale brokerage commission (%)",
+  },
+  managed_flex_share_pct: {
+    min: 5,
+    max: 40,
+    allowZero: false,
+    label: "Managed flex revenue share (%)",
+  },
+  partner_referral_fee_pct: {
+    min: 0,
+    max: 25,
+    allowZero: true,
+    label: "Fit-out & compliance partner referral fee (%)",
   },
 };
 

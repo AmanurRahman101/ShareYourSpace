@@ -1,12 +1,16 @@
 import { NextResponse } from "next/server";
-import { eq, desc } from "drizzle-orm";
+import { and, eq, desc, ne } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { spaces, users } from "@/db/schema";
-import { parseBody, requireUser } from "@/modules/auth/guards";
+import { jsonError, parseBody, requireUser } from "@/modules/auth/guards";
 import { getCurrentUser } from "@/modules/auth/session";
 import { generateId, safeJsonParse, slugify } from "@/lib/utils";
 import { getNormalizedMonthlyRentBdt } from "@/modules/catalog/finance";
+import {
+  maskBangladeshPhone,
+  SUBSCRIPTION_QUOTAS,
+} from "@/modules/monetization/bd-model";
 
 const createSpaceSchema = z
   .object({
@@ -50,6 +54,7 @@ const createSpaceSchema = z
     leedCertified: z.string().nullable().optional(),
     tradeLicenseEligible: z.boolean().default(true),
     ndaRequiredForDocs: z.boolean().default(false),
+    mandateType: z.enum(["OPEN", "MANAGED_BROKERAGE", "MANAGED_FLEX"]).default("OPEN"),
   })
   .refine(
     (data) =>
@@ -97,19 +102,28 @@ export async function GET(request: Request) {
       .leftJoin(users, eq(spaces.ownerId, users.id))
       .orderBy(desc(spaces.createdAt));
 
+    const currentUser = await getCurrentUser();
     let items = rows.map(({ space, owner }) => ({
       ...space,
       amenities: safeJsonParse<string[]>(space.amenitiesJson, []),
       floorUnits: safeJsonParse(space.floorUnitsJson, []),
       gallery: safeJsonParse<string[]>(space.galleryJson, [space.heroImage]),
       documents: safeJsonParse(space.documentsJson, []),
-      owner,
+      owner: owner
+        ? {
+            ...owner,
+            phone:
+              currentUser &&
+              (currentUser.id === space.ownerId || currentUser.role === "ADMIN")
+                ? owner.phone
+                : maskBangladeshPhone(owner.phone),
+          }
+        : null,
     }));
 
     if (!includeAll) {
       items = items.filter((s) => s.status !== "ARCHIVED");
     } else {
-      const currentUser = await getCurrentUser();
       if (!currentUser) {
         items = items.filter((s) => s.status !== "ARCHIVED");
       } else if (currentUser.role !== "ADMIN") {
@@ -209,6 +223,23 @@ export async function POST(request: Request) {
     if (parsed.error) return parsed.error;
 
     const d = parsed.data;
+    if (user.role !== "ADMIN") {
+      const quota = SUBSCRIPTION_QUOTAS[user.subscriptionTier];
+      if (Number.isFinite(quota.maxActiveListings)) {
+        const existingOwned = await db
+          .select({ id: spaces.id })
+          .from(spaces)
+          .where(and(eq(spaces.ownerId, user.id), ne(spaces.status, "ARCHIVED")));
+        if (existingOwned.length >= quota.maxActiveListings) {
+          return jsonError(
+            `${quota.label} allows up to ${quota.maxActiveListings} active commercial listings. Upgrade to Growth Broker Pro (25 listings) or Developer Tower Suite (unlimited) to publish more spaces.`,
+            403,
+            { code: "LISTING_QUOTA_EXCEEDED", maxActiveListings: quota.maxActiveListings }
+          );
+        }
+      }
+    }
+
     const id = generateId("spc");
     const slug = `${slugify(d.zone)}-${slugify(d.title)}-${id.slice(-4)}`;
     const now = new Date().toISOString();
@@ -296,8 +327,14 @@ export async function POST(request: Request) {
       leedCertified: d.leedCertified || null,
       tradeLicenseEligible: d.tradeLicenseEligible,
       verificationStatus: "UNVERIFIED" as const,
-      verificationNotes: "Newly listed by owner. Eligible for ShareYourSpace Verified physical & legal audit.",
+      verificationNotes:
+        d.mandateType === "MANAGED_BROKERAGE"
+          ? "Managed Corporate Brokerage Mandate (৳0 upfront; complimentary RAJUK & Fire audit scheduled with closing mandate)."
+          : d.mandateType === "MANAGED_FLEX"
+          ? "Managed Flex Floorplate Mandate (18% monthly revenue share; ShareYourSpace subdivision & operations onboarding)."
+          : "Newly listed by owner. Eligible for ShareYourSpace Verified physical & legal audit.",
       boostTier: "STANDARD" as const,
+      mandateType: d.mandateType,
       boostExpiresAt: null,
       ndaRequiredForDocs: d.ndaRequiredForDocs,
       documentsJson: JSON.stringify([

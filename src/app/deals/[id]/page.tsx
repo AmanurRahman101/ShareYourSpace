@@ -10,6 +10,7 @@ import {
   FilePdf,
   Handshake,
   PaperPlaneRight,
+  PaintBrushBroad,
   Vault,
   SealCheck,
   Receipt,
@@ -17,6 +18,11 @@ import {
 import { toast } from "sonner";
 import { useApp } from "@/components/providers/AppProvider";
 import { formatArea, formatMoney } from "@/modules/i18n/format";
+import {
+  computeDealBrokerageEconomics,
+  PARTNER_SERVICE_CATALOG,
+  type PartnerServiceType,
+} from "@/modules/monetization/bd-model";
 import { cn, formatShortDate } from "@/lib/utils";
 
 const PIPELINE = [
@@ -49,6 +55,10 @@ interface DealRoomData {
     ndaSignerName: string | null;
     escrowAmountBdt: number;
     platformFeeBdt: number;
+    mandateType?: string;
+    brokerageFeeBdt?: number;
+    vatAmountBdt?: number;
+    commissionStatus?: string;
   };
   space: {
     id: string;
@@ -86,7 +96,7 @@ interface DealRoomData {
 export default function DealRoomPage() {
   const params = useParams();
   const dealId = String(params.id || "");
-  const { user, authLoading, currency, locale, areaUnit, openCheckout } = useApp();
+  const { user, authLoading, currency, locale, areaUnit, openCheckout, platformSettings } = useApp();
 
   const [data, setData] = useState<DealRoomData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -98,6 +108,10 @@ export default function DealRoomPage() {
   const [loiAdvance, setLoiAdvance] = useState(6);
   const [loiTerm, setLoiTerm] = useState(36);
   const [loiFitout, setLoiFitout] = useState(30);
+  const [referralService, setReferralService] = useState<PartnerServiceType>("INTERIOR_FITOUT");
+  const [referralNote, setReferralNote] = useState("");
+  const [referralBusy, setReferralBusy] = useState(false);
+  const [referralSubmitted, setReferralSubmitted] = useState(false);
 
   const loadDeal = useCallback(async () => {
     try {
@@ -192,6 +206,55 @@ export default function DealRoomPage() {
     space?.transactionType === "SHARE"
       ? Math.max(50000, deal.offeredPriceBdt)
       : 150000;
+
+  const brokerageEcon = computeDealBrokerageEconomics({
+    transactionType: space?.transactionType || "LEASE",
+    priceUnit: space?.priceUnit || "PER_SQFT_MO",
+    offeredPriceBdt: deal.offeredPriceBdt,
+    requestedSqft: deal.requestedSqft,
+    mandateType: deal.mandateType || "OPEN",
+    brokerageLeaseMonths: platformSettings.brokerage_lease_months,
+    brokerageSaleFeePct: platformSettings.brokerage_sale_fee_pct,
+    managedFlexSharePct: platformSettings.managed_flex_share_pct,
+    partnerReferralFeePct: platformSettings.partner_referral_fee_pct,
+  });
+
+  async function submitPartnerReferral(e: React.FormEvent) {
+    e.preventDefault();
+    setReferralBusy(true);
+    try {
+      const selectedMeta =
+        PARTNER_SERVICE_CATALOG.find((s) => s.id === referralService) ??
+        PARTNER_SERVICE_CATALOG[0];
+      const estimatedBudgetBdt =
+        referralService === "INTERIOR_FITOUT"
+          ? brokerageEcon.estimatedFitoutBudgetBdt
+          : selectedMeta.defaultBudgetBdt;
+      const res = await fetch("/api/referrals", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          dealId: deal.id,
+          spaceId: deal.spaceId,
+          serviceType: referralService,
+          estimatedBudgetBdt,
+          notes:
+            referralNote.trim() ||
+            `Requested ${selectedMeta.title} quote for ${deal.requestedSqft.toLocaleString()} sqft (${deal.dealCode}).`,
+        }),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast.error(json.error || "Unable to submit partner request.");
+        return;
+      }
+      setReferralSubmitted(true);
+      setReferralNote("");
+      toast.success("Vetted Dhaka partner match requested. Desk will share 3 quotes within 24h.");
+    } finally {
+      setReferralBusy(false);
+    }
+  }
 
   return (
     <div className="min-h-[calc(100dvh-68px)] bg-[var(--bg)] pb-16 pt-8">
@@ -548,7 +611,7 @@ export default function DealRoomPage() {
 
               {payments.length > 0 && (
                 <div className="mt-4 space-y-2 border-t border-[var(--border)] pt-4">
-                  <div className="text-xs font-semibold text-[var(--fg-muted)]">Escrow Receipts</div>
+                  <div className="text-xs font-semibold text-[var(--fg-muted)]">Escrow &amp; Settlement Receipts</div>
                   {payments.map((p) => (
                     <div
                       key={p.id}
@@ -564,6 +627,122 @@ export default function DealRoomPage() {
                     </div>
                   ))}
                 </div>
+              )}
+            </div>
+
+            {/* 4. Bangladesh Corporate Brokerage Settlement & Mushak-6.3 VAT */}
+            <div className="rounded-[28px] border border-[var(--border)] bg-[var(--bg-card)] p-6">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-base font-medium text-[var(--fg)]">
+                  <Receipt size={19} className="text-[var(--emerald)]" />
+                  Brokerage &amp; Mushak-6.3 VAT
+                </h2>
+                <span
+                  className={cn(
+                    "rounded-full px-2.5 py-0.5 text-[11px] font-semibold",
+                    deal.commissionStatus === "COLLECTED"
+                      ? "bg-[var(--emerald-soft)] text-[var(--emerald)]"
+                      : "bg-[var(--bg-subtle)] text-[var(--fg-muted)]"
+                  )}
+                >
+                  {deal.commissionStatus || "PENDING"}
+                </span>
+              </div>
+
+              <p className="mt-1.5 text-xs text-[var(--fg-muted)]">
+                {brokerageEcon.feeBasisLabel}
+              </p>
+
+              <div className="mt-3.5 space-y-1.5 rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3.5 text-xs">
+                <div className="flex justify-between">
+                  <span className="text-[var(--fg-muted)]">Mandate Fee</span>
+                  <span className="tabular font-semibold text-[var(--fg)]">
+                    {formatMoney(brokerageEcon.brokerageFeeBdt, currency, locale, false, platformSettings.usd_exchange_rate)}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-[var(--fg-muted)]">Bangladesh VAT (15%)</span>
+                  <span className="tabular font-medium text-[var(--fg-muted)]">
+                    {formatMoney(brokerageEcon.vatAmountBdt, currency, locale, false, platformSettings.usd_exchange_rate)}
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-[var(--border)] pt-1.5">
+                  <span className="font-semibold text-[var(--fg)]">Total Corporate Invoice</span>
+                  <span className="tabular font-bold text-[var(--emerald)]">
+                    {formatMoney(brokerageEcon.totalPayableWithVatBdt, currency, locale, false, platformSettings.usd_exchange_rate)}
+                  </span>
+                </div>
+              </div>
+
+              {["ACCEPTED", "ESCROW_FUNDED", "CLOSED_WON"].includes(deal.stage) &&
+                deal.commissionStatus !== "COLLECTED" && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      openCheckout({
+                        title: `Settle Corporate Brokerage Fee (${deal.dealCode})`,
+                        description: `Mushak-6.3 VAT-inclusive brokerage settlement for ${space?.title || deal.dealCode}.`,
+                        amountBdt: brokerageEcon.totalPayableWithVatBdt,
+                        paymentType: "BROKERAGE_COMMISSION",
+                        spaceId: deal.spaceId,
+                        dealId: deal.id,
+                        onSuccess: () => loadDeal(),
+                      })
+                    }
+                    className="btn-pill-secondary mt-3.5 w-full py-2.5 text-xs"
+                  >
+                    Settle Brokerage Invoice ({formatMoney(brokerageEcon.totalPayableWithVatBdt, currency, locale, true, platformSettings.usd_exchange_rate)})
+                  </button>
+                )}
+            </div>
+
+            {/* 5. Turnkey Fit-Out & Compliance Partner Referral Desk */}
+            <div className="rounded-[28px] border border-[var(--border)] bg-[var(--bg-card)] p-6">
+              <h2 className="flex items-center gap-2 text-base font-medium text-[var(--fg)]">
+                <PaintBrushBroad size={19} className="text-[var(--champagne)]" />
+                Fit-Out &amp; Compliance Partner Desk
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-[var(--fg-muted)]">
+                Get 3 vetted Dhaka quotes for office fit-out (est.{" "}
+                <span className="tabular font-medium text-[var(--fg)]">
+                  {formatMoney(brokerageEcon.estimatedFitoutBudgetBdt, currency, locale, true, platformSettings.usd_exchange_rate)}
+                </span>
+                ), Fire NOC, or legal deed drafting.
+              </p>
+
+              {referralSubmitted ? (
+                <div className="mt-3 rounded-2xl border border-[var(--emerald)]/35 bg-[var(--emerald-soft)] p-3 text-xs text-[var(--emerald)]">
+                  Partner request logged! Our commercial vendor desk will share vetted quotations inside your Dashboard.
+                </div>
+              ) : (
+                <form onSubmit={submitPartnerReferral} className="mt-3.5 space-y-2.5">
+                  <select
+                    aria-label="Partner service type"
+                    value={referralService}
+                    onChange={(e) => setReferralService(e.target.value as PartnerServiceType)}
+                    className="field-input py-2 text-xs"
+                  >
+                    {PARTNER_SERVICE_CATALOG.map((item) => (
+                      <option key={item.id} value={item.id}>
+                        {item.title} ({item.typicalBudgetRange})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="text"
+                    value={referralNote}
+                    onChange={(e) => setReferralNote(e.target.value)}
+                    placeholder="Optional fit-out timeline or seating count..."
+                    className="field-input py-2 text-xs"
+                  />
+                  <button
+                    type="submit"
+                    disabled={referralBusy}
+                    className="btn-pill-secondary w-full py-2.5 text-xs disabled:opacity-60"
+                  >
+                    {referralBusy ? "Submitting..." : "Request 3 Vetted Partner Quotes (Free)"}
+                  </button>
+                </form>
               )}
             </div>
           </div>

@@ -1,16 +1,54 @@
 "use client";
 
-import React from "react";
+import React, { useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Check, ShieldCheck, Sparkle, Vault, Buildings } from "@phosphor-icons/react";
+import {
+  Buildings,
+  Calculator,
+  Check,
+  Coins,
+  Handshake,
+  PaintBrushBroad,
+  ShieldCheck,
+  Sparkle,
+  Vault,
+} from "@phosphor-icons/react";
 import { useApp } from "@/components/providers/AppProvider";
 import { formatMoney } from "@/modules/i18n/format";
+import {
+  computeDealBrokerageEconomics,
+  getLeadPackPriceBdt,
+  LEAD_CREDIT_PACKS,
+  type LeadPackId,
+} from "@/modules/monetization/bd-model";
+import { cn } from "@/lib/utils";
 
 export default function PricingPage() {
   const router = useRouter();
   const { user, currency, locale, openCheckout, platformSettings } = useApp();
   const usdRate = platformSettings.usd_exchange_rate;
+
+  // Interactive Bangladesh CRE Deal Economics Calculator state
+  const [calcMode, setCalcMode] = useState<"LEASE" | "BUY" | "MANAGED_FLEX">("LEASE");
+  const [calcSqft, setCalcSqft] = useState(6000);
+  const [calcRateBdt, setCalcRateBdt] = useState(195);
+
+  const calcEconomics = useMemo(() => {
+    const isSale = calcMode === "BUY";
+    const offeredPriceBdt = isSale ? calcSqft * calcRateBdt : calcRateBdt;
+    return computeDealBrokerageEconomics({
+      transactionType: isSale ? "BUY" : calcMode === "MANAGED_FLEX" ? "SHARE" : "LEASE",
+      priceUnit: isSale ? "TOTAL" : "PER_SQFT_MO",
+      offeredPriceBdt,
+      requestedSqft: calcSqft,
+      mandateType: calcMode === "MANAGED_FLEX" ? "MANAGED_FLEX" : "MANAGED_BROKERAGE",
+      brokerageLeaseMonths: platformSettings.brokerage_lease_months,
+      brokerageSaleFeePct: platformSettings.brokerage_sale_fee_pct,
+      managedFlexSharePct: platformSettings.managed_flex_share_pct,
+      partnerReferralFeePct: platformSettings.partner_referral_fee_pct,
+    });
+  }, [calcMode, calcSqft, calcRateBdt, platformSettings]);
 
   function triggerSubscription(
     tier: "GROWTH_BROKER" | "DEVELOPER_PRO",
@@ -27,188 +65,474 @@ export default function PricingPage() {
     });
   }
 
+  function triggerLeadPack(packId: LeadPackId, name: string, credits: number) {
+    const amountBdt = getLeadPackPriceBdt(packId, platformSettings.lead_credit_price_bdt);
+    openCheckout({
+      title: `Buy ${name} (${credits} Credits)`,
+      description: `Pay-as-you-go Verified Lead Credits via bKash, Nagad, or SSLCommerz. Never expires.`,
+      amountBdt,
+      paymentType: "LEAD_CREDIT_PACK",
+      metadata: { leadPackId: packId },
+      onDone: () => router.push("/explore"),
+    });
+  }
+
   return (
-    <div className="min-h-[calc(100dvh-68px)] bg-[var(--bg)] py-16 lg:py-24">
+    <div className="min-h-[calc(100dvh-68px)] bg-[var(--bg)] py-14 lg:py-20">
       <div className="mx-auto max-w-[1320px] px-4 sm:px-6 lg:px-8">
-        <div className="max-w-2xl">
-          <h1 className="text-4xl font-normal tracking-[-0.038em] text-[var(--fg)] sm:text-5xl">
-            Free to list. Pay for verified trust, velocity, and closing scale.
-          </h1>
-          <p className="mt-4 text-base leading-relaxed text-[var(--fg-muted)] sm:text-lg">
-            Designed specifically for Bangladesh&apos;s commercial ecosystem: remove upfront friction for landlords while monetizing physical audits, corridor boosts, escrow protection, and broker CRM scale.
-          </p>
+        {/* Hero */}
+        <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
+          <div className="max-w-2xl">
+            <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--emerald-soft)] px-3 py-1 text-xs font-medium text-[var(--emerald)]">
+              <Handshake size={14} weight="bold" />
+              Bangladesh Commercial Real Estate Monetization Model
+            </span>
+            <h1 className="mt-4 text-4xl font-normal tracking-[-0.038em] text-[var(--fg)] sm:text-5xl">
+              Zero landlord friction. Pay for verified leads, legal certainty, and closed corporate deals.
+            </h1>
+            <p className="mt-4 text-base leading-relaxed text-[var(--fg-muted)] sm:text-lg">
+              Engineered specifically for Dhaka, Chattogram, Gazipur &amp; Sylhet: instant bKash Lead Credits with zero monthly lock-in, Mushak-6.3 VAT-compliant corporate brokerage mandates, managed flex subdivision for idle floors, and buyer-side RAJUK legal due diligence.
+            </p>
+          </div>
+          {user && (
+            <div className="shrink-0 rounded-[24px] border border-[var(--border-strong)] bg-[var(--bg-card)] px-5 py-4">
+              <div className="text-[11px] font-medium uppercase tracking-wide text-[var(--fg-subtle)]">
+                Your Active Balance
+              </div>
+              <div className="mt-1 flex items-center gap-3">
+                <span className="tabular text-2xl font-semibold text-[var(--emerald)]">
+                  {user.leadCredits} Credits
+                </span>
+                <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--fg)]">
+                  {user.subscriptionTier.replace(/_/g, " ")}
+                </span>
+              </div>
+            </div>
+          )}
         </div>
 
-        {/* Subscription Tiers */}
-        <div className="mt-12 grid grid-cols-1 gap-6 lg:grid-cols-3">
-          {/* Starter Free */}
-          <div className="flex flex-col rounded-[28px] border border-[var(--border)] bg-[var(--bg-card)] p-7">
-            <h2 className="text-xl font-medium text-[var(--fg)]">Owner Starter</h2>
-            <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
-              For individual commercial landlords and shared-floor hosts.
-            </p>
-            <div className="tabular mt-6 text-4xl font-semibold text-[var(--fg)]">
-              {formatMoney(0, currency, locale, true)}
-              <span className="font-[family-name:var(--font-sans)] text-sm font-normal text-[var(--fg-muted)]">
-                {" "}
-                / month
-              </span>
+        {/* Section 1: Pay-As-You-Go Verified Lead Credit Packs (bKash / Nagad) */}
+        <section id="lead-packs" className="mt-12">
+          <div className="flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <h2 className="flex items-center gap-2 text-2xl font-medium tracking-[-0.025em] text-[var(--fg)]">
+                <Coins size={24} weight="duotone" className="text-[var(--emerald)]" />
+                Pay-As-You-Go Verified Lead Credits (bKash / Nagad)
+              </h2>
+              <p className="mt-1 text-sm text-[var(--fg-muted)]">
+                No monthly SaaS trap. Spend 1 credit only when you want to reveal a verified landlord&apos;s direct line or corporate tenant brief. Base rate:{" "}
+                <span className="tabular font-medium text-[var(--fg)]">
+                  {formatMoney(platformSettings.lead_credit_price_bdt, currency, locale, false, usdRate)}/credit
+                </span>
+                .
+              </p>
             </div>
-            <ul className="mt-6 space-y-3 text-sm text-[var(--fg-muted)]">
-              {[
-                "Up to 3 active commercial or shared listings",
-                "Interactive 3D map pin placement",
-                "Automated True Occupancy & Salami calculator",
-                "Unlimited buyer Deal Rooms & Digital LOIs",
-                "Optional pay-per-boost via bKash or Nagad",
-              ].map((f) => (
-                <li key={f} className="flex items-start gap-2.5">
-                  <Check size={17} weight="bold" className="mt-0.5 shrink-0 text-[var(--emerald)]" />
-                  <span>{f}</span>
-                </li>
-              ))}
-            </ul>
-            <Link
-              href="/list"
-              className="btn-pill-secondary mt-8 w-full py-3 text-sm"
-            >
-              Publish Free Listing
-            </Link>
           </div>
 
-          {/* Growth Broker (Recommended) */}
-          <div className="relative flex flex-col rounded-[28px] border-2 border-[var(--cta)] bg-[var(--bg-elevated)] p-7 shadow-[var(--shadow-card)]">
-            <div className="flex items-center justify-between gap-2">
-              <h2 className="text-xl font-medium text-[var(--fg)]">Growth Broker Pro</h2>
-              <span className="rounded-full bg-[var(--emerald-soft)] px-3 py-1 text-xs font-medium text-[var(--emerald)]">
-                Most Popular
-              </span>
+          <div className="mt-6 grid grid-cols-1 gap-5 md:grid-cols-3">
+            {LEAD_CREDIT_PACKS.map((pack, idx) => {
+              const packPrice = getLeadPackPriceBdt(
+                pack.id,
+                platformSettings.lead_credit_price_bdt
+              );
+              const perLead = Math.round(packPrice / pack.credits);
+              const featured = idx === 1;
+              return (
+                <div
+                  key={pack.id}
+                  className={cn(
+                    "flex flex-col rounded-[28px] border p-6",
+                    featured
+                      ? "border-2 border-[var(--emerald)] bg-[var(--bg-elevated)] shadow-[var(--shadow-card)]"
+                      : "border-[var(--border)] bg-[var(--bg-card)]"
+                  )}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-semibold text-[var(--emerald)]">
+                      {pack.badge}
+                    </span>
+                    <span className="rounded-full bg-[var(--emerald-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--emerald)]">
+                      {pack.discountLabel}
+                    </span>
+                  </div>
+                  <h3 className="mt-2 text-xl font-medium text-[var(--fg)]">
+                    {pack.name}
+                  </h3>
+                  <div className="mt-4 flex items-baseline gap-2">
+                    <span className="tabular text-3xl font-semibold text-[var(--fg)]">
+                      {formatMoney(packPrice, currency, locale, false, usdRate)}
+                    </span>
+                    <span className="tabular text-xs text-[var(--fg-muted)]">
+                      for {pack.credits} credits ({formatMoney(perLead, currency, locale, false, usdRate)}/lead)
+                    </span>
+                  </div>
+                  <p className="mt-3 flex-1 text-xs leading-relaxed text-[var(--fg-muted)]">
+                    {pack.description}
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => triggerLeadPack(pack.id, pack.name, pack.credits)}
+                    className={cn(
+                      "mt-6 w-full py-2.5 text-sm",
+                      featured ? "btn-pill-primary" : "btn-pill-secondary"
+                    )}
+                  >
+                    Buy {pack.credits} Credits via bKash / Nagad
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Section 2: Interactive Bangladesh Deal & Revenue Calculator */}
+        <section className="mt-14 rounded-[28px] border border-[var(--border-strong)] bg-[var(--bg-card)] p-6 sm:p-8">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border)] pb-5">
+            <div>
+              <h2 className="flex items-center gap-2 text-2xl font-medium tracking-[-0.025em] text-[var(--fg)]">
+                <Calculator size={24} weight="duotone" className="text-[var(--emerald)]" />
+                Bangladesh Corporate Brokerage &amp; Managed Flex Calculator
+              </h2>
+              <p className="mt-1 text-sm text-[var(--fg-muted)]">
+                Model real Dhaka commercial economics: ৳0-upfront success mandates with Mushak-6.3 VAT invoicing vs. recurring Managed Flex revenue share on idle full floors.
+              </p>
             </div>
-            <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
-              For commercial brokerage desks managing offices, retail, and warehouses.
-            </p>
-            <div className="tabular mt-6 text-4xl font-semibold text-[var(--fg)]">
-              {formatMoney(4999, currency, locale, false)}
-              <span className="font-[family-name:var(--font-sans)] text-sm font-normal text-[var(--fg-muted)]">
-                {" "}
-                / month
-              </span>
-            </div>
-            <ul className="mt-6 space-y-3 text-sm text-[var(--fg-muted)]">
+            <div className="flex flex-wrap gap-1.5">
               {[
-                "Up to 25 active commercial & industrial listings",
-                "2 included Featured Corridor Boosts every month",
-                "NDA-gated Legal & Khatian Document Vault",
-                "Printable Executive Offering Memorandums (OM)",
-                "Verified Broker badge + priority inquiry routing",
-              ].map((f) => (
-                <li key={f} className="flex items-start gap-2.5">
-                  <Check size={17} weight="bold" className="mt-0.5 shrink-0 text-[var(--emerald)]" />
-                  <span>{f}</span>
-                </li>
+                { id: "LEASE" as const, label: "Corporate Lease" },
+                { id: "BUY" as const, label: "Commercial Sale" },
+                { id: "MANAGED_FLEX" as const, label: "Managed Flex Floor" },
+              ].map((m) => (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => {
+                    setCalcMode(m.id);
+                    if (m.id === "BUY") setCalcRateBdt(18500);
+                    else if (m.id === "MANAGED_FLEX") setCalcRateBdt(245);
+                    else setCalcRateBdt(195);
+                  }}
+                  className={cn(
+                    "pressable rounded-full px-3.5 py-1.5 text-xs font-medium",
+                    calcMode === m.id
+                      ? "bg-[var(--cta)] text-[var(--cta-fg)]"
+                      : "bg-[var(--bg-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
+                  )}
+                >
+                  {m.label}
+                </button>
               ))}
-            </ul>
-            <button
-              type="button"
-              onClick={() => triggerSubscription("GROWTH_BROKER", 4999, "Growth Broker Pro")}
-              className="btn-pill-primary mt-8 w-full py-3 text-sm"
-            >
-              {user?.subscriptionTier === "GROWTH_BROKER"
-                ? "Current Active Plan"
-                : "Activate Growth Broker"}
-            </button>
+            </div>
           </div>
 
-          {/* Developer Tower Suite */}
-          <div className="flex flex-col rounded-[28px] border border-[var(--border)] bg-[var(--bg-card)] p-7">
-            <h2 className="text-xl font-medium text-[var(--fg)]">Developer Tower Suite</h2>
-            <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
-              For real estate developers, REITS, and institutional portfolio owners.
-            </p>
-            <div className="tabular mt-6 text-4xl font-semibold text-[var(--fg)]">
-              {formatMoney(24999, currency, locale, false)}
-              <span className="font-[family-name:var(--font-sans)] text-sm font-normal text-[var(--fg-muted)]">
-                {" "}
-                / month
-              </span>
-            </div>
-            <ul className="mt-6 space-y-3 text-sm text-[var(--fg-muted)]">
-              {[
-                "Unlimited towers, floor-stacks, and divisible suites",
-                "4 Signature Gold 3D Map Spotlight pins monthly",
-                "2 complimentary RAJUK & Laser Sqft Verification Audits",
-                "Interactive tower floorplate stack inventory sync",
-                "Dedicated escrow & corporate bank RTGS settlement desk",
-              ].map((f) => (
-                <li key={f} className="flex items-start gap-2.5">
-                  <Check size={17} weight="bold" className="mt-0.5 shrink-0 text-[var(--champagne)]" />
-                  <span>{f}</span>
-                </li>
-              ))}
-            </ul>
-            <button
-              type="button"
-              onClick={() => triggerSubscription("DEVELOPER_PRO", 24999, "Developer Tower Suite")}
-              className="btn-pill-secondary mt-8 w-full py-3 text-sm"
-            >
-              {user?.subscriptionTier === "DEVELOPER_PRO"
-                ? "Current Active Plan"
-                : "Activate Developer Suite"}
-            </button>
-          </div>
-        </div>
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-12">
+            <div className="space-y-4 lg:col-span-5">
+              <div>
+                <div className="flex items-center justify-between text-xs font-medium text-[var(--fg)]">
+                  <label htmlFor="calc-sqft">Floorplate Area (Sqft)</label>
+                  <span className="tabular font-semibold text-[var(--emerald)]">
+                    {calcSqft.toLocaleString()} sqft
+                  </span>
+                </div>
+                <input
+                  id="calc-sqft"
+                  type="range"
+                  min={1000}
+                  max={25000}
+                  step={500}
+                  value={calcSqft}
+                  onChange={(e) => setCalcSqft(Number(e.target.value))}
+                  className="mt-2 w-full accent-[var(--emerald)]"
+                />
+              </div>
 
-        {/* Transactional & Value-Add Monetization Matrix */}
-        <div className="mt-16 rounded-3xl border border-[var(--border)] bg-[var(--bg-card)] p-7 sm:p-10">
-          <h2 className="text-2xl font-bold text-[var(--fg)]">
-            On-Demand Boosts, Physical Audits &amp; Escrow Economics
+              <div>
+                <div className="flex items-center justify-between text-xs font-medium text-[var(--fg)]">
+                  <label htmlFor="calc-rate">
+                    {calcMode === "BUY" ? "Sale Rate (BDT / sqft)" : "Monthly Rate (BDT / sqft)"}
+                  </label>
+                  <span className="tabular font-semibold text-[var(--fg)]">
+                    ৳{calcRateBdt.toLocaleString()}/sqft
+                  </span>
+                </div>
+                <input
+                  id="calc-rate"
+                  type="range"
+                  min={calcMode === "BUY" ? 8000 : 80}
+                  max={calcMode === "BUY" ? 35000 : 400}
+                  step={calcMode === "BUY" ? 500 : 5}
+                  value={calcRateBdt}
+                  onChange={(e) => setCalcRateBdt(Number(e.target.value))}
+                  className="mt-2 w-full accent-[var(--emerald)]"
+                />
+              </div>
+
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-xs text-[var(--fg-muted)]">
+                <div className="font-semibold text-[var(--fg)]">{calcEconomics.feeBasisLabel}</div>
+                <p className="mt-1 leading-relaxed">
+                  {calcMode === "MANAGED_FLEX"
+                    ? "Instead of sitting vacant for 12+ months waiting for a single anchor tenant, ShareYourSpace subdivides the floor into turnkey 1,200–2,500 sqft suites and remits 82% of collected monthly rent straight to the landlord."
+                    : "৳0 upfront listing fee. Complimentary RAJUK & Fire field audit included on 90-day corporate mandates; formal Mushak-6.3 VAT invoice issued at handover."}
+                </p>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:col-span-7">
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+                <div className="text-xs text-[var(--fg-muted)]">
+                  {calcMode === "BUY" ? "Total Commercial Sale Value" : "Gross Monthly Floor Rent"}
+                </div>
+                <div className="tabular mt-1.5 text-2xl font-semibold text-[var(--fg)]">
+                  {formatMoney(calcEconomics.grossDealBaseBdt, currency, locale, true, usdRate)}
+                </div>
+                <div className="mt-1 text-[11px] text-[var(--fg-subtle)]">
+                  {calcMode === "MANAGED_FLEX"
+                    ? `Landlord net (82%): ${formatMoney(
+                        Math.round(
+                          calcEconomics.grossDealBaseBdt - calcEconomics.brokerageFeeBdt
+                        ),
+                        currency,
+                        locale,
+                        true,
+                        usdRate
+                      )}/mo`
+                    : "Verified corporate deal value"}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[var(--emerald)]/35 bg-[var(--emerald-soft)] p-4">
+                <div className="text-xs text-[var(--emerald)]">
+                  {calcEconomics.isRecurringMonthly
+                    ? `Monthly ShareYourSpace Fee (${platformSettings.managed_flex_share_pct}%)`
+                    : "Net Success Commission (Excl. VAT)"}
+                </div>
+                <div className="tabular mt-1.5 text-2xl font-semibold text-[var(--emerald)]">
+                  {formatMoney(calcEconomics.brokerageFeeBdt, currency, locale, false, usdRate)}
+                  {calcEconomics.isRecurringMonthly ? "/mo" : ""}
+                </div>
+                <div className="tabular mt-1 text-[11px] text-[var(--fg-muted)]">
+                  + 15% Mushak-6.3 VAT: {formatMoney(calcEconomics.vatAmountBdt, currency, locale, false, usdRate)}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+                <div className="text-xs text-[var(--fg-muted)]">
+                  Total Corporate Invoice (Incl. VAT)
+                </div>
+                <div className="tabular mt-1.5 text-xl font-semibold text-[var(--fg)]">
+                  {formatMoney(calcEconomics.totalPayableWithVatBdt, currency, locale, false, usdRate)}
+                </div>
+                <div className="mt-1 text-[11px] text-[var(--fg-subtle)]">
+                  Payable only upon signed handover / RTGS
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+                <div className="flex items-center gap-1.5 text-xs text-[var(--fg-muted)]">
+                  <PaintBrushBroad size={14} className="text-[var(--champagne)]" />
+                  Est. Fit-Out Partner Ecosystem ({platformSettings.partner_referral_fee_pct}%)
+                </div>
+                <div className="tabular mt-1.5 text-xl font-semibold text-[var(--champagne)]">
+                  {formatMoney(calcEconomics.estimatedPartnerReferralBdt, currency, locale, false, usdRate)}
+                </div>
+                <div className="tabular mt-1 text-[11px] text-[var(--fg-subtle)]">
+                  On ~{formatMoney(calcEconomics.estimatedFitoutBudgetBdt, currency, locale, true, usdRate)} turnkey interior budget
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 3: Subscription Tiers (Enforced Quotas + Included Lead Credits) */}
+        <section className="mt-14">
+          <h2 className="text-2xl font-medium tracking-[-0.025em] text-[var(--fg)]">
+            Brokerage Desk &amp; Institutional Portfolio Plans
           </h2>
-          <div className="mt-8 grid grid-cols-1 gap-6 md:grid-cols-2 lg:grid-cols-4">
+          <p className="mt-1 text-sm text-[var(--fg-muted)]">
+            Active listing quotas are enforced on-platform. Upgrading immediately adds monthly Verified Lead Credits to your balance.
+          </p>
+
+          <div className="mt-6 grid grid-cols-1 gap-6 lg:grid-cols-3">
+            {/* Starter Free */}
+            <div className="flex flex-col rounded-[28px] border border-[var(--border)] bg-[var(--bg-card)] p-7">
+              <h3 className="text-xl font-medium text-[var(--fg)]">Owner Starter</h3>
+              <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
+                For individual commercial landlords and shared-floor hosts.
+              </p>
+              <div className="tabular mt-6 text-4xl font-semibold text-[var(--fg)]">
+                {formatMoney(0, currency, locale, true, usdRate)}
+                <span className="font-[family-name:var(--font-sans)] text-sm font-normal text-[var(--fg-muted)]">
+                  {" "}
+                  / month
+                </span>
+              </div>
+              <ul className="mt-6 flex-1 space-y-3 text-sm text-[var(--fg-muted)]">
+                {[
+                  "Up to 3 active commercial or shared listings (enforced)",
+                  "Eligible for ৳0-upfront Managed Corporate Mandate",
+                  "Interactive 3D map pin & True Occupancy calculator",
+                  "Unlimited buyer Deal Rooms & Digital LOIs",
+                  "Pay-as-you-go Lead Credits & bKash boosts",
+                ].map((f) => (
+                  <li key={f} className="flex items-start gap-2.5">
+                    <Check size={17} weight="bold" className="mt-0.5 shrink-0 text-[var(--emerald)]" />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+              <Link
+                href="/list"
+                className="btn-pill-secondary mt-8 w-full py-3 text-sm"
+              >
+                Publish Free Listing
+              </Link>
+            </div>
+
+            {/* Growth Broker (Recommended) */}
+            <div className="relative flex flex-col rounded-[28px] border-2 border-[var(--cta)] bg-[var(--bg-elevated)] p-7 shadow-[var(--shadow-card)]">
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-xl font-medium text-[var(--fg)]">Growth Broker Pro</h3>
+                <span className="rounded-full bg-[var(--emerald-soft)] px-3 py-1 text-xs font-medium text-[var(--emerald)]">
+                  Most Popular
+                </span>
+              </div>
+              <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
+                For commercial brokerage desks managing offices, retail, and warehouses.
+              </p>
+              <div className="tabular mt-6 text-4xl font-semibold text-[var(--fg)]">
+                {formatMoney(4999, currency, locale, false, usdRate)}
+                <span className="font-[family-name:var(--font-sans)] text-sm font-normal text-[var(--fg-muted)]">
+                  {" "}
+                  / month
+                </span>
+              </div>
+              <ul className="mt-6 flex-1 space-y-3 text-sm text-[var(--fg-muted)]">
+                {[
+                  "Up to 25 active commercial & industrial listings",
+                  "15 Verified Lead Credits credited immediately on activation",
+                  "NDA-gated Legal & Khatian Document Vault",
+                  "Mushak-6.3 VAT co-broking settlement desk",
+                  "Verified Broker badge + printable Offering Memorandums",
+                ].map((f) => (
+                  <li key={f} className="flex items-start gap-2.5">
+                    <Check size={17} weight="bold" className="mt-0.5 shrink-0 text-[var(--emerald)]" />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => triggerSubscription("GROWTH_BROKER", 4999, "Growth Broker Pro")}
+                className="btn-pill-primary mt-8 w-full py-3 text-sm"
+              >
+                {user?.subscriptionTier === "GROWTH_BROKER"
+                  ? "Current Active Plan"
+                  : "Activate Growth Broker"}
+              </button>
+            </div>
+
+            {/* Developer Tower Suite */}
+            <div className="flex flex-col rounded-[28px] border border-[var(--border)] bg-[var(--bg-card)] p-7">
+              <h3 className="text-xl font-medium text-[var(--fg)]">Developer Tower Suite</h3>
+              <p className="mt-1.5 text-sm text-[var(--fg-muted)]">
+                For real estate developers, REITs, and institutional portfolio owners.
+              </p>
+              <div className="tabular mt-6 text-4xl font-semibold text-[var(--fg)]">
+                {formatMoney(24999, currency, locale, false, usdRate)}
+                <span className="font-[family-name:var(--font-sans)] text-sm font-normal text-[var(--fg-muted)]">
+                  {" "}
+                  / month
+                </span>
+              </div>
+              <ul className="mt-6 flex-1 space-y-3 text-sm text-[var(--fg-muted)]">
+                {[
+                  "Unlimited towers, floor-stacks, and divisible suites",
+                  "50 Verified Lead Credits credited immediately on activation",
+                  "Priority Managed Flex subdivision for vacant full floors",
+                  "Interactive tower floorplate stack inventory sync",
+                  "Dedicated corporate RTGS & Mushak-6.3 closing desk",
+                ].map((f) => (
+                  <li key={f} className="flex items-start gap-2.5">
+                    <Check size={17} weight="bold" className="mt-0.5 shrink-0 text-[var(--champagne)]" />
+                    <span>{f}</span>
+                  </li>
+                ))}
+              </ul>
+              <button
+                type="button"
+                onClick={() => triggerSubscription("DEVELOPER_PRO", 24999, "Developer Tower Suite")}
+                className="btn-pill-secondary mt-8 w-full py-3 text-sm"
+              >
+                {user?.subscriptionTier === "DEVELOPER_PRO"
+                  ? "Current Active Plan"
+                  : "Activate Developer Suite"}
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Section 4: Transactional & Value-Add Monetization Matrix */}
+        <section className="mt-14 rounded-3xl border border-[var(--border)] bg-[var(--bg-card)] p-7 sm:p-10">
+          <h2 className="text-2xl font-bold text-[var(--fg)]">
+            On-Demand Boosts, Buyer Legal Due Diligence &amp; Settlement Economics
+          </h2>
+          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-5">
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
               <Sparkle size={22} weight="duotone" className="text-[var(--champagne)]" />
               <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Corridor Boosts</h3>
-              <div className="tabular mt-1 text-lg font-semibold text-[var(--emerald)]">
+              <div className="tabular mt-1 text-base font-semibold text-[var(--emerald)]">
                 {formatMoney(platformSettings.featured_boost_price_bdt, currency, locale, false, usdRate)} / {formatMoney(platformSettings.signature_boost_price_bdt, currency, locale, false, usdRate)}
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">
-                30-day Featured or Signature champagne 3D map pin placement with instant bKash/Nagad activation.
+                30-day Featured or Signature champagne 3D map pin placement via bKash/Nagad.
               </p>
             </div>
 
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
               <ShieldCheck size={22} weight="duotone" className="text-[var(--emerald)]" />
-              <h3 className="mt-3 text-base font-medium text-[var(--fg)]">SYS Verified Audit</h3>
-              <div className="tabular mt-1 text-lg font-semibold text-[var(--emerald)]">
+              <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Buyer Due Diligence</h3>
+              <div className="tabular mt-1 text-base font-semibold text-[var(--emerald)]">
+                {formatMoney(platformSettings.due_diligence_price_bdt, currency, locale, false, usdRate)} dossier
+              </div>
+              <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">
+                Buyer-paid 48-hr RAJUK, CS/RS/BS Khatian, Fire NOC &amp; laser carpet sqft legal dossier.
+              </p>
+            </div>
+
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+              <ShieldCheck size={22} weight="duotone" className="text-[var(--champagne)]" />
+              <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Landlord Audit</h3>
+              <div className="tabular mt-1 text-base font-semibold text-[var(--emerald)]">
                 {formatMoney(platformSettings.verification_audit_price_bdt, currency, locale, false, usdRate)} one-time
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">
-                On-site laser floor measurement, RAJUK/CDA zoning check, Fire NOC audit, and HD architectural shoot.
+                Optional upfront Verified Shield (or ৳0 upfront under Managed Corporate Mandate).
               </p>
             </div>
 
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
               <Vault size={22} weight="duotone" className="text-[var(--emerald)]" />
-              <h3 className="mt-3 text-base font-medium text-[var(--fg)]">LOI Token Escrow</h3>
-              <div className="tabular mt-1 text-lg font-semibold text-[var(--emerald)]">
+              <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Bank Escrow Rail</h3>
+              <div className="tabular mt-1 text-base font-semibold text-[var(--emerald)]">
                 {platformSettings.escrow_fee_pct}% settlement fee
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">
-                Refundable exclusivity deposit held during legal title vetting; 0% fee if title fails verification.
+                Refundable exclusivity holding token structured for bank-partnered settlement rails.
               </p>
             </div>
 
             <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
               <Buildings size={22} weight="duotone" className="text-[var(--champagne)]" />
-              <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Flex &amp; Shared Spaces</h3>
-              <div className="tabular mt-1 text-lg font-semibold text-[var(--emerald)]">
-                {platformSettings.flex_booking_fee_pct}% service fee
+              <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Flex &amp; Shared Ops</h3>
+              <div className="tabular mt-1 text-base font-semibold text-[var(--emerald)]">
+                {platformSettings.flex_booking_fee_pct}% / {platformSettings.managed_flex_share_pct}%
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">
-                Instant booking for shared office wings, pop-up retail shops, and flexible warehouse bays with digital licenses.
+                {platformSettings.flex_booking_fee_pct}% instant booking fee or {platformSettings.managed_flex_share_pct}% managed floorplate monthly revenue share.
               </p>
             </div>
           </div>
-        </div>
+        </section>
       </div>
     </div>
   );

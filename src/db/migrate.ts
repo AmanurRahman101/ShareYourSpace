@@ -34,6 +34,7 @@ export async function ensureSchema(targetClient: Client): Promise<void> {
       onboarding_completed INTEGER NOT NULL DEFAULT 0,
       token_version INTEGER NOT NULL DEFAULT 1,
       subscription_tier TEXT NOT NULL DEFAULT 'FREE',
+      lead_credits INTEGER NOT NULL DEFAULT 0,
       avatar_color TEXT NOT NULL DEFAULT '#059669',
       bio TEXT,
       created_at TEXT NOT NULL,
@@ -103,6 +104,7 @@ export async function ensureSchema(targetClient: Client): Promise<void> {
       verified_by TEXT REFERENCES users(id),
       verified_at TEXT,
       boost_tier TEXT NOT NULL DEFAULT 'STANDARD',
+      mandate_type TEXT NOT NULL DEFAULT 'OPEN',
       boost_expires_at TEXT,
       nda_required_for_docs INTEGER NOT NULL DEFAULT 1,
       documents_json TEXT NOT NULL DEFAULT '[]',
@@ -139,6 +141,10 @@ export async function ensureSchema(targetClient: Client): Promise<void> {
       nda_signer_name TEXT,
       escrow_amount_bdt REAL NOT NULL DEFAULT 0,
       platform_fee_bdt REAL NOT NULL DEFAULT 0,
+      mandate_type TEXT NOT NULL DEFAULT 'OPEN',
+      brokerage_fee_bdt REAL NOT NULL DEFAULT 0,
+      vat_amount_bdt REAL NOT NULL DEFAULT 0,
+      commission_status TEXT NOT NULL DEFAULT 'PENDING',
       escrow_status TEXT NOT NULL DEFAULT 'NONE',
       escrow_released_at TEXT,
       notes TEXT,
@@ -192,11 +198,56 @@ export async function ensureSchema(targetClient: Client): Promise<void> {
       updated_at TEXT NOT NULL
     );
 
+    CREATE TABLE IF NOT EXISTS lead_unlocks (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+      credits_spent INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      UNIQUE(user_id, space_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS due_diligence_orders (
+      id TEXT PRIMARY KEY,
+      space_id TEXT NOT NULL REFERENCES spaces(id) ON DELETE CASCADE,
+      buyer_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      payment_id TEXT REFERENCES payments(id),
+      status TEXT NOT NULL DEFAULT 'ORDERED',
+      amount_bdt REAL NOT NULL,
+      report_summary TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS partner_referrals (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      space_id TEXT REFERENCES spaces(id),
+      deal_id TEXT REFERENCES deals(id),
+      service_type TEXT NOT NULL,
+      estimated_budget_bdt REAL NOT NULL,
+      referral_fee_pct REAL NOT NULL DEFAULT 4.0,
+      estimated_commission_bdt REAL NOT NULL,
+      status TEXT NOT NULL DEFAULT 'NEW',
+      notes TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE INDEX IF NOT EXISTS idx_password_reset_tokens_user_id
       ON password_reset_tokens(user_id);
 
     CREATE INDEX IF NOT EXISTS idx_admin_audit_logs_created_at
       ON admin_audit_logs(created_at);
+
+    CREATE INDEX IF NOT EXISTS idx_lead_unlocks_user_space
+      ON lead_unlocks(user_id, space_id);
+
+    CREATE INDEX IF NOT EXISTS idx_due_diligence_orders_space
+      ON due_diligence_orders(space_id);
+
+    CREATE INDEX IF NOT EXISTS idx_partner_referrals_status
+      ON partner_referrals(status);
   `);
 
   await ensureColumns(targetClient, "users", [
@@ -206,6 +257,7 @@ export async function ensureSchema(targetClient: Client): Promise<void> {
     { name: "nid_number", ddl: "nid_number TEXT" },
     { name: "onboarding_completed", ddl: "onboarding_completed INTEGER NOT NULL DEFAULT 0" },
     { name: "token_version", ddl: "token_version INTEGER NOT NULL DEFAULT 1" },
+    { name: "lead_credits", ddl: "lead_credits INTEGER NOT NULL DEFAULT 0" },
     { name: "updated_at", ddl: "updated_at TEXT" },
     { name: "last_login_at", ddl: "last_login_at TEXT" },
   ]);
@@ -213,11 +265,16 @@ export async function ensureSchema(targetClient: Client): Promise<void> {
   await ensureColumns(targetClient, "spaces", [
     { name: "verified_by", ddl: "verified_by TEXT REFERENCES users(id)" },
     { name: "verified_at", ddl: "verified_at TEXT" },
+    { name: "mandate_type", ddl: "mandate_type TEXT NOT NULL DEFAULT 'OPEN'" },
   ]);
 
   await ensureColumns(targetClient, "deals", [
     { name: "escrow_status", ddl: "escrow_status TEXT NOT NULL DEFAULT 'NONE'" },
     { name: "escrow_released_at", ddl: "escrow_released_at TEXT" },
+    { name: "mandate_type", ddl: "mandate_type TEXT NOT NULL DEFAULT 'OPEN'" },
+    { name: "brokerage_fee_bdt", ddl: "brokerage_fee_bdt REAL NOT NULL DEFAULT 0" },
+    { name: "vat_amount_bdt", ddl: "vat_amount_bdt REAL NOT NULL DEFAULT 0" },
+    { name: "commission_status", ddl: "commission_status TEXT NOT NULL DEFAULT 'PENDING'" },
   ]);
 
   await ensureColumns(targetClient, "payments", [

@@ -31,6 +31,7 @@ export const users = sqliteTable("users", {
   })
     .notNull()
     .default("FREE"),
+  leadCredits: integer("lead_credits").notNull().default(0),
   avatarColor: text("avatar_color").notNull().default("#059669"),
   bio: text("bio"),
   createdAt: text("created_at").notNull(),
@@ -134,6 +135,11 @@ export const spaces = sqliteTable("spaces", {
   })
     .notNull()
     .default("STANDARD"),
+  mandateType: text("mandate_type", {
+    enum: ["OPEN", "MANAGED_BROKERAGE", "MANAGED_FLEX"],
+  })
+    .notNull()
+    .default("OPEN"),
   boostExpiresAt: text("boost_expires_at"),
   ndaRequiredForDocs: integer("nda_required_for_docs", { mode: "boolean" })
     .notNull()
@@ -201,6 +207,18 @@ export const deals = sqliteTable("deals", {
   ndaSignerName: text("nda_signer_name"),
   escrowAmountBdt: real("escrow_amount_bdt").notNull().default(0),
   platformFeeBdt: real("platform_fee_bdt").notNull().default(0),
+  mandateType: text("mandate_type", {
+    enum: ["OPEN", "MANAGED_BROKERAGE", "MANAGED_FLEX"],
+  })
+    .notNull()
+    .default("OPEN"),
+  brokerageFeeBdt: real("brokerage_fee_bdt").notNull().default(0),
+  vatAmountBdt: real("vat_amount_bdt").notNull().default(0),
+  commissionStatus: text("commission_status", {
+    enum: ["PENDING", "INVOICED", "COLLECTED", "WAIVED"],
+  })
+    .notNull()
+    .default("PENDING"),
   escrowStatus: text("escrow_status", {
     enum: ["NONE", "HELD", "RELEASED", "REFUNDED"],
   })
@@ -246,6 +264,9 @@ export const payments = sqliteTable("payments", {
       "SUBSCRIPTION",
       "ESCROW_TOKEN",
       "FLEX_BOOKING",
+      "LEAD_CREDIT_PACK",
+      "DUE_DILIGENCE_REPORT",
+      "BROKERAGE_COMMISSION",
     ],
   }).notNull(),
   method: text("method", {
@@ -286,6 +307,66 @@ export const platformSettings = sqliteTable("platform_settings", {
   updatedAt: text("updated_at").notNull(),
 });
 
+export const leadUnlocks = sqliteTable("lead_unlocks", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  spaceId: text("space_id")
+    .notNull()
+    .references(() => spaces.id, { onDelete: "cascade" }),
+  creditsSpent: integer("credits_spent").notNull().default(1),
+  createdAt: text("created_at").notNull(),
+});
+
+export const dueDiligenceOrders = sqliteTable("due_diligence_orders", {
+  id: text("id").primaryKey(),
+  spaceId: text("space_id")
+    .notNull()
+    .references(() => spaces.id, { onDelete: "cascade" }),
+  buyerId: text("buyer_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  paymentId: text("payment_id").references(() => payments.id),
+  status: text("status", {
+    enum: ["ORDERED", "IN_REVIEW", "DELIVERED"],
+  })
+    .notNull()
+    .default("ORDERED"),
+  amountBdt: real("amount_bdt").notNull(),
+  reportSummary: text("report_summary"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
+export const partnerReferrals = sqliteTable("partner_referrals", {
+  id: text("id").primaryKey(),
+  userId: text("user_id")
+    .notNull()
+    .references(() => users.id, { onDelete: "cascade" }),
+  spaceId: text("space_id").references(() => spaces.id),
+  dealId: text("deal_id").references(() => deals.id),
+  serviceType: text("service_type", {
+    enum: [
+      "INTERIOR_FITOUT",
+      "FIRE_NOC_COMPLIANCE",
+      "LEGAL_DEED_DRAFTING",
+      "COMMERCIAL_MOVING",
+    ],
+  }).notNull(),
+  estimatedBudgetBdt: real("estimated_budget_bdt").notNull(),
+  referralFeePct: real("referral_fee_pct").notNull().default(4.0),
+  estimatedCommissionBdt: real("estimated_commission_bdt").notNull(),
+  status: text("status", {
+    enum: ["NEW", "QUALIFIED", "CONTRACTED", "COMMISSION_PAID"],
+  })
+    .notNull()
+    .default("NEW"),
+  notes: text("notes"),
+  createdAt: text("created_at").notNull(),
+  updatedAt: text("updated_at").notNull(),
+});
+
 export type UserRecord = typeof users.$inferSelect;
 export type PasswordResetTokenRecord = typeof passwordResetTokens.$inferSelect;
 export type SpaceRecord = typeof spaces.$inferSelect;
@@ -295,3 +376,6 @@ export type DealMessageRecord = typeof dealMessages.$inferSelect;
 export type PaymentRecord = typeof payments.$inferSelect;
 export type AdminAuditLogRecord = typeof adminAuditLogs.$inferSelect;
 export type PlatformSettingRecord = typeof platformSettings.$inferSelect;
+export type LeadUnlockRecord = typeof leadUnlocks.$inferSelect;
+export type DueDiligenceOrderRecord = typeof dueDiligenceOrders.$inferSelect;
+export type PartnerReferralRecord = typeof partnerReferrals.$inferSelect;

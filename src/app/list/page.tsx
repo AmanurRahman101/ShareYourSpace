@@ -90,6 +90,7 @@ export default function ListSpaceWizardPage() {
 
   // Form state
   const [transactionType, setTransactionType] = useState<"LEASE" | "RENT" | "BUY" | "SHARE" | "JV">("LEASE");
+  const [mandateType, setMandateType] = useState<"OPEN" | "MANAGED_BROKERAGE" | "MANAGED_FLEX">("OPEN");
   const [category, setCategory] = useState<"OFFICE" | "RETAIL" | "WAREHOUSE" | "INDUSTRIAL" | "COWORKING" | "LAND">("OFFICE");
   const [title, setTitle] = useState("");
   const [summary, setSummary] = useState("");
@@ -267,6 +268,7 @@ export default function ListSpaceWizardPage() {
           difeCompliant,
           tradeLicenseEligible,
           ndaRequiredForDocs,
+          mandateType,
         }),
       });
       const data = await res.json();
@@ -496,6 +498,54 @@ export default function ListSpaceWizardPage() {
                       )}
                     >
                       {m === "BUY" ? "Outright Sale" : m === "SHARE" ? "Share / Flex" : m}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div>
+                <div className="mb-2 text-sm font-semibold text-[var(--fg)]">
+                  Commercial Listing &amp; Mandate Model (Bangladesh)
+                </div>
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  {[
+                    {
+                      id: "OPEN" as const,
+                      title: "Free Self-Serve Listing",
+                      fee: "৳0 Upfront",
+                      desc: "Publish free; buyers unlock direct phone via Lead Credits.",
+                    },
+                    {
+                      id: "MANAGED_BROKERAGE" as const,
+                      title: "Managed Corporate Mandate",
+                      fee: `${platformSettings.brokerage_lease_months} mo rent / ${platformSettings.brokerage_sale_fee_pct}% on close`,
+                      desc: "৳0 upfront + complimentary RAJUK audit & MNC tenant pitching.",
+                    },
+                    {
+                      id: "MANAGED_FLEX" as const,
+                      title: "Managed Flex Subdivision",
+                      fee: `${platformSettings.managed_flex_share_pct}% monthly share`,
+                      desc: "Turn an idle full floor into turnkey managed suites we operate.",
+                    },
+                  ].map((m) => (
+                    <button
+                      key={m.id}
+                      type="button"
+                      onClick={() => setMandateType(m.id)}
+                      className={cn(
+                        "pressable flex flex-col items-start rounded-2xl border p-3.5 text-left transition-colors",
+                        mandateType === m.id
+                          ? "border-[var(--cta)] bg-[var(--bg-elevated)] ring-1 ring-[var(--cta)]"
+                          : "border-[var(--border)] bg-[var(--bg-elevated)]/60 hover:border-[var(--border-strong)]"
+                      )}
+                    >
+                      <div className="text-xs font-semibold text-[var(--fg)]">{m.title}</div>
+                      <div className="tabular mt-0.5 text-[11px] font-medium text-[var(--emerald)]">
+                        {m.fee}
+                      </div>
+                      <p className="mt-1 text-[11px] leading-snug text-[var(--fg-muted)]">
+                        {m.desc}
+                      </p>
                     </button>
                   ))}
                 </div>

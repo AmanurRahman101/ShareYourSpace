@@ -2,12 +2,22 @@ import React from "react";
 import { redirect } from "next/navigation";
 import { desc, eq, inArray, or } from "drizzle-orm";
 import { db } from "@/db";
-import { deals, payments, savedSpaces, spaces, users } from "@/db/schema";
+import {
+  deals,
+  dueDiligenceOrders,
+  partnerReferrals,
+  payments,
+  savedSpaces,
+  spaces,
+  users,
+} from "@/db/schema";
 import { getCurrentUser } from "@/modules/auth/session";
 import {
   DashboardClient,
   type DashboardDealSummary,
+  type DashboardDueDiligenceItem,
   type DashboardPaymentItem,
+  type DashboardReferralItem,
 } from "@/components/dashboard/DashboardClient";
 import type { SpaceCardItem } from "@/components/spaces/SpaceCard";
 
@@ -50,32 +60,48 @@ export default async function DashboardPage() {
     redirect("/auth?next=%2Fdashboard");
   }
 
-  const [rawDeals, ownedSpaces, savedRows, userPayments] = await Promise.all([
-    user.role === "ADMIN"
-      ? db.select().from(deals).orderBy(desc(deals.updatedAt))
-      : db
-          .select()
-          .from(deals)
-          .where(or(eq(deals.buyerId, user.id), eq(deals.sellerId, user.id)))
-          .orderBy(desc(deals.updatedAt)),
-    db
-      .select()
-      .from(spaces)
-      .where(eq(spaces.ownerId, user.id))
-      .orderBy(desc(spaces.createdAt)),
-    db
-      .select({ space: spaces })
-      .from(savedSpaces)
-      .innerJoin(spaces, eq(savedSpaces.spaceId, spaces.id))
-      .where(eq(savedSpaces.userId, user.id)),
-    user.role === "ADMIN"
-      ? db.select().from(payments).orderBy(desc(payments.createdAt))
-      : db
-          .select()
-          .from(payments)
-          .where(eq(payments.userId, user.id))
-          .orderBy(desc(payments.createdAt)),
-  ]);
+  const [rawDeals, ownedSpaces, savedRows, userPayments, userDossiers, userReferrals] =
+    await Promise.all([
+      user.role === "ADMIN"
+        ? db.select().from(deals).orderBy(desc(deals.updatedAt))
+        : db
+            .select()
+            .from(deals)
+            .where(or(eq(deals.buyerId, user.id), eq(deals.sellerId, user.id)))
+            .orderBy(desc(deals.updatedAt)),
+      db
+        .select()
+        .from(spaces)
+        .where(eq(spaces.ownerId, user.id))
+        .orderBy(desc(spaces.createdAt)),
+      db
+        .select({ space: spaces })
+        .from(savedSpaces)
+        .innerJoin(spaces, eq(savedSpaces.spaceId, spaces.id))
+        .where(eq(savedSpaces.userId, user.id)),
+      user.role === "ADMIN"
+        ? db.select().from(payments).orderBy(desc(payments.createdAt))
+        : db
+            .select()
+            .from(payments)
+            .where(eq(payments.userId, user.id))
+            .orderBy(desc(payments.createdAt)),
+      db
+        .select({
+          order: dueDiligenceOrders,
+          spaceTitle: spaces.title,
+          spaceSlug: spaces.slug,
+        })
+        .from(dueDiligenceOrders)
+        .leftJoin(spaces, eq(dueDiligenceOrders.spaceId, spaces.id))
+        .where(eq(dueDiligenceOrders.buyerId, user.id))
+        .orderBy(desc(dueDiligenceOrders.createdAt)),
+      db
+        .select()
+        .from(partnerReferrals)
+        .where(eq(partnerReferrals.userId, user.id))
+        .orderBy(desc(partnerReferrals.createdAt)),
+    ]);
 
   let enrichedDeals: DashboardDealSummary[] = [];
   if (rawDeals.length > 0) {
@@ -137,6 +163,25 @@ export default async function DashboardPage() {
     createdAt: p.createdAt,
   }));
 
+  const initialDossiers: DashboardDueDiligenceItem[] = userDossiers.map((d) => ({
+    id: d.order.id,
+    spaceTitle: d.spaceTitle ?? "Commercial Space",
+    spaceSlug: d.spaceSlug ?? "",
+    status: d.order.status,
+    amountBdt: d.order.amountBdt,
+    reportSummary: d.order.reportSummary,
+    createdAt: d.order.createdAt,
+  }));
+
+  const initialReferrals: DashboardReferralItem[] = userReferrals.map((r) => ({
+    id: r.id,
+    serviceType: r.serviceType,
+    estimatedBudgetBdt: r.estimatedBudgetBdt,
+    status: r.status,
+    notes: r.notes,
+    createdAt: r.createdAt,
+  }));
+
   return (
     <DashboardClient
       initialUser={user}
@@ -144,6 +189,8 @@ export default async function DashboardPage() {
       initialSpaces={ownedSpaces.map(toSpaceCard)}
       initialSaved={savedRows.map((r) => toSpaceCard(r.space))}
       initialPayments={initialPayments}
+      initialDossiers={initialDossiers}
+      initialReferrals={initialReferrals}
     />
   );
 }

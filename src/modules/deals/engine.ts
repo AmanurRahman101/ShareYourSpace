@@ -4,6 +4,8 @@ import { deals, dealMessages, spaces } from "@/db/schema";
 import { DomainError } from "@/lib/errors";
 import { generateId } from "@/lib/utils";
 import type { PublicUser } from "@/modules/auth/session";
+import { getPublicSettings } from "@/modules/settings/service";
+import { computeDealBrokerageEconomics } from "@/modules/monetization/bd-model";
 
 export type DealAction =
   | "SCHEDULE_VIEWING"
@@ -118,6 +120,18 @@ export async function createOrOpenDeal(params: {
     const codeNum = Math.floor(1000 + Math.random() * 8999);
     const dealCode = `SYS-2026-${codeNum}`;
     const stage = params.viewingDate ? "VIEWING_SCHEDULED" : "INQUIRY";
+    const settings = await getPublicSettings(tx);
+    const econ = computeDealBrokerageEconomics({
+      transactionType: space.transactionType,
+      priceUnit: space.priceUnit,
+      offeredPriceBdt,
+      requestedSqft,
+      mandateType: space.mandateType,
+      brokerageLeaseMonths: settings.brokerage_lease_months,
+      brokerageSaleFeePct: settings.brokerage_sale_fee_pct,
+      managedFlexSharePct: settings.managed_flex_share_pct,
+      partnerReferralFeePct: settings.partner_referral_fee_pct,
+    });
 
     await tx.insert(deals).values({
       id,
@@ -134,6 +148,10 @@ export async function createOrOpenDeal(params: {
       rentFreeFitoutDays: space.transactionType === "SHARE" ? 0 : 30,
       viewingDate: params.viewingDate ?? null,
       viewingType: params.viewingType ?? null,
+      mandateType: space.mandateType,
+      brokerageFeeBdt: econ.brokerageFeeBdt,
+      vatAmountBdt: econ.vatAmountBdt,
+      commissionStatus: "PENDING",
       escrowStatus: "NONE",
       escrowReleasedAt: null,
       notes: params.message?.trim() || null,
@@ -353,6 +371,19 @@ export async function transitionDeal(
           throw new DomainError("LOI terms cannot contain negative values.", 400);
         }
 
+        const settings = await getPublicSettings(tx);
+        const econ = computeDealBrokerageEconomics({
+          transactionType: space.transactionType,
+          priceUnit: space.priceUnit,
+          offeredPriceBdt: price,
+          requestedSqft: Math.round(sqft),
+          mandateType: deal.mandateType || space.mandateType,
+          brokerageLeaseMonths: settings.brokerage_lease_months,
+          brokerageSaleFeePct: settings.brokerage_sale_fee_pct,
+          managedFlexSharePct: settings.managed_flex_share_pct,
+          partnerReferralFeePct: settings.partner_referral_fee_pct,
+        });
+
         await tx
           .update(deals)
           .set({
@@ -363,6 +394,8 @@ export async function transitionDeal(
             offeredAdvanceMonths: Math.round(adv),
             proposedTermMonths: Math.round(term),
             rentFreeFitoutDays: Math.round(fitout),
+            brokerageFeeBdt: econ.brokerageFeeBdt,
+            vatAmountBdt: econ.vatAmountBdt,
             notes: payload.message?.trim() ?? deal.notes,
             updatedAt: now,
           })
@@ -472,9 +505,29 @@ export async function transitionDeal(
           );
         }
 
+        const acceptSettings = await getPublicSettings(tx);
+        const acceptEcon = computeDealBrokerageEconomics({
+          transactionType: space.transactionType,
+          priceUnit: space.priceUnit,
+          offeredPriceBdt: deal.offeredPriceBdt,
+          requestedSqft: deal.requestedSqft,
+          mandateType: deal.mandateType || space.mandateType,
+          brokerageLeaseMonths: acceptSettings.brokerage_lease_months,
+          brokerageSaleFeePct: acceptSettings.brokerage_sale_fee_pct,
+          managedFlexSharePct: acceptSettings.managed_flex_share_pct,
+          partnerReferralFeePct: acceptSettings.partner_referral_fee_pct,
+        });
+
         await tx
           .update(deals)
-          .set({ stage: "ACCEPTED", updatedAt: now })
+          .set({
+            stage: "ACCEPTED",
+            brokerageFeeBdt: acceptEcon.brokerageFeeBdt,
+            vatAmountBdt: acceptEcon.vatAmountBdt,
+            commissionStatus:
+              deal.commissionStatus === "COLLECTED" ? "COLLECTED" : "INVOICED",
+            updatedAt: now,
+          })
           .where(eq(deals.id, deal.id));
 
         await tx.insert(dealMessages).values({

@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { eq, or, sql } from "drizzle-orm";
+import { and, eq, or, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { spaces, users } from "@/db/schema";
+import { leadUnlocks, spaces, users } from "@/db/schema";
 import { jsonError, requireUser } from "@/modules/auth/guards";
 import { getCurrentUser } from "@/modules/auth/session";
 import { safeJsonParse } from "@/lib/utils";
+import { maskBangladeshPhone } from "@/modules/monetization/bd-model";
 
 const ADMIN_ONLY_SPACE_KEYS = new Set([
   "verificationStatus",
@@ -22,6 +23,7 @@ const patchSpaceSchema = z.object({
   priceAmountBdt: z.number().finite().positive().optional(),
   availableAreaSqft: z.number().int().min(0).optional(),
   negotiable: z.boolean().optional(),
+  mandateType: z.enum(["OPEN", "MANAGED_BROKERAGE", "MANAGED_FLEX"]).optional(),
   verificationStatus: z
     .enum(["UNVERIFIED", "PENDING_AUDIT", "VERIFIED", "REJECTED"])
     .optional(),
@@ -61,14 +63,32 @@ export async function GET(
       return jsonError("Commercial space not found.", 404);
     }
 
+    const currentUser = await getCurrentUser();
     if (row.space.status === "ARCHIVED") {
-      const currentUser = await getCurrentUser();
       if (
         !currentUser ||
         (currentUser.role !== "ADMIN" && currentUser.id !== row.space.ownerId)
       ) {
         return jsonError("Commercial space not found.", 404);
       }
+    }
+
+    let contactUnlocked = Boolean(
+      currentUser &&
+        (currentUser.id === row.space.ownerId || currentUser.role === "ADMIN")
+    );
+    if (!contactUnlocked && currentUser) {
+      const [unlock] = await db
+        .select({ id: leadUnlocks.id })
+        .from(leadUnlocks)
+        .where(
+          and(
+            eq(leadUnlocks.userId, currentUser.id),
+            eq(leadUnlocks.spaceId, row.space.id)
+          )
+        )
+        .limit(1);
+      contactUnlocked = Boolean(unlock);
     }
 
     // Increment view counter
@@ -86,7 +106,15 @@ export async function GET(
           row.space.heroImage,
         ]),
         documents: safeJsonParse(row.space.documentsJson, []),
-        owner: row.owner,
+        contactUnlocked,
+        owner: row.owner
+          ? {
+              ...row.owner,
+              phone: contactUnlocked
+                ? row.owner.phone
+                : maskBangladeshPhone(row.owner.phone),
+            }
+          : null,
       },
     });
   } catch (err) {
@@ -175,6 +203,7 @@ export async function PATCH(
     if (data.availableAreaSqft !== undefined)
       updates.availableAreaSqft = data.availableAreaSqft;
     if (data.negotiable !== undefined) updates.negotiable = data.negotiable;
+    if (data.mandateType !== undefined) updates.mandateType = data.mandateType;
 
     if (user.role === "ADMIN") {
       if (data.verificationStatus !== undefined) {

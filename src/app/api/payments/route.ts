@@ -14,6 +14,9 @@ const createPaymentSchema = z.object({
     "SUBSCRIPTION",
     "ESCROW_TOKEN",
     "FLEX_BOOKING",
+    "LEAD_CREDIT_PACK",
+    "DUE_DILIGENCE_REPORT",
+    "BROKERAGE_COMMISSION",
   ]),
   method: z.enum(["BKASH", "NAGAD", "SSLCOMMERZ_CARD", "BANK_RTGS"]),
   spaceId: z.string().trim().min(1).nullable().optional(),
@@ -33,6 +36,7 @@ const createPaymentSchema = z.object({
       subscriptionTier: z
         .enum(["GROWTH_BROKER", "DEVELOPER_PRO"])
         .optional(),
+      leadPackId: z.enum(["STARTER_5", "DESK_15", "AGENCY_40"]).optional(),
     })
     .optional(),
 });

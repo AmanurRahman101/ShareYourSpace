@@ -54,6 +54,25 @@ export interface DashboardPaymentItem {
   createdAt: string;
 }
 
+export interface DashboardDueDiligenceItem {
+  id: string;
+  spaceTitle: string;
+  spaceSlug: string;
+  status: string;
+  amountBdt: number;
+  reportSummary: string | null;
+  createdAt: string;
+}
+
+export interface DashboardReferralItem {
+  id: string;
+  serviceType: string;
+  estimatedBudgetBdt: number;
+  status: string;
+  notes: string | null;
+  createdAt: string;
+}
+
 type DashboardTab = "deals" | "listings" | "saved" | "payments";
 
 interface DashboardClientProps {
@@ -62,6 +81,8 @@ interface DashboardClientProps {
   initialSpaces: SpaceCardItem[];
   initialSaved: SpaceCardItem[];
   initialPayments: DashboardPaymentItem[];
+  initialDossiers?: DashboardDueDiligenceItem[];
+  initialReferrals?: DashboardReferralItem[];
 }
 
 export function DashboardClient({
@@ -70,6 +91,8 @@ export function DashboardClient({
   initialSpaces,
   initialSaved,
   initialPayments,
+  initialDossiers = [],
+  initialReferrals = [],
 }: DashboardClientProps) {
   const {
     user: ctxUser,
@@ -404,6 +427,12 @@ export function DashboardClient({
               <span className="rounded-full border border-[var(--border-strong)] bg-[var(--bg-subtle)] px-3 py-0.5 text-xs font-medium text-[var(--fg)]">
                 {user.subscriptionTier.replace(/_/g, " ")}
               </span>
+              <Link
+                href="/pricing#lead-packs"
+                className="tabular rounded-full border border-[var(--emerald)]/35 bg-[var(--emerald-soft)] px-3 py-0.5 text-xs font-semibold text-[var(--emerald)] hover:opacity-90"
+              >
+                {user.leadCredits} Lead Credits
+              </Link>
             </div>
             <p className="mt-1 text-sm text-[var(--fg-muted)]">
               {user.companyName || "ShareYourSpace Member"} &bull; {user.phone}
@@ -842,6 +871,68 @@ export function DashboardClient({
                   )}
                 </tbody>
               </table>
+
+              {(initialDossiers.length > 0 || initialReferrals.length > 0) && (
+                <div className="grid grid-cols-1 gap-4 border-t border-[var(--border)] p-5 lg:grid-cols-2">
+                  {initialDossiers.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="text-xs font-semibold text-[var(--fg)]">
+                        Legal &amp; RAJUK Due Diligence Dossiers ({initialDossiers.length})
+                      </div>
+                      {initialDossiers.map((d) => (
+                        <div
+                          key={d.id}
+                          className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <Link
+                              href={d.spaceSlug ? `/spaces/${d.spaceSlug}` : "/explore"}
+                              className="font-semibold text-[var(--fg)] hover:underline"
+                            >
+                              {d.spaceTitle}
+                            </Link>
+                            <span className="rounded-full bg-[var(--emerald-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--emerald)]">
+                              {d.status}
+                            </span>
+                          </div>
+                          {d.reportSummary && (
+                            <p className="mt-1 text-[var(--fg-muted)]">{d.reportSummary}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+
+                  {initialReferrals.length > 0 && (
+                    <div className="space-y-2">
+                      <div className="text-xs font-semibold text-[var(--fg)]">
+                        Fit-Out &amp; Compliance Partner Requests ({initialReferrals.length})
+                      </div>
+                      {initialReferrals.map((r) => (
+                        <div
+                          key={r.id}
+                          className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3 text-xs"
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-semibold text-[var(--fg)]">
+                              {r.serviceType.replace(/_/g, " ")}
+                            </span>
+                            <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--fg)]">
+                              {r.status}
+                            </span>
+                          </div>
+                          <div className="tabular mt-1 text-[var(--fg-muted)]">
+                            Est. Budget: {formatMoney(r.estimatedBudgetBdt, currency, locale, true)}
+                          </div>
+                          {r.notes && (
+                            <p className="mt-0.5 text-[var(--fg-subtle)]">{r.notes}</p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
             </div>
           )}
         </div>

@@ -267,6 +267,27 @@ export function InteractiveCommercialMap({
 
       markersRef.current.set(sp.id, { marker, el });
     });
+
+    const syncMarkerVisibility = () => {
+      const container = map.getContainer();
+      const w = container.clientWidth;
+      const h = container.clientHeight;
+      markersRef.current.forEach(({ marker, el }) => {
+        const pt = map.project(marker.getLngLat());
+        const padX = Math.min(64, Math.max(40, Math.ceil(el.offsetWidth / 2) + 4));
+        const inView =
+          pt.x >= padX && pt.x <= w - padX && pt.y >= 12 && pt.y <= h - 12;
+        el.style.visibility = inView ? "visible" : "hidden";
+      });
+    };
+
+    syncMarkerVisibility();
+    map.on("move", syncMarkerVisibility);
+    map.on("resize", syncMarkerVisibility);
+    return () => {
+      map.off("move", syncMarkerVisibility);
+      map.off("resize", syncMarkerVisibility);
+    };
   }, [mapReady, spaces, currency, locale, pickerMode, is3D, onSelectSpace, hoveredSpaceId, selectedSpace]);
 
   useEffect(() => {

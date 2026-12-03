@@ -1,10 +1,24 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { payments, spaces, users, deals, dealMessages } from "@/db/schema";
+import {
+  payments,
+  spaces,
+  users,
+  deals,
+  dealMessages,
+  dueDiligenceOrders,
+} from "@/db/schema";
 import { DomainError } from "@/lib/errors";
 import { generateId } from "@/lib/utils";
 import type { PublicUser } from "@/modules/auth/session";
 import { getPublicSettings } from "@/modules/settings/service";
+import {
+  computeDealBrokerageEconomics,
+  getLeadPackById,
+  getLeadPackPriceBdt,
+  SUBSCRIPTION_QUOTAS,
+  type LeadPackId,
+} from "@/modules/monetization/bd-model";
 
 export type PaymentMethod = "BKASH" | "NAGAD" | "SSLCOMMERZ_CARD" | "BANK_RTGS";
 export type PaymentType =
@@ -12,7 +26,10 @@ export type PaymentType =
   | "VERIFICATION_AUDIT"
   | "SUBSCRIPTION"
   | "ESCROW_TOKEN"
-  | "FLEX_BOOKING";
+  | "FLEX_BOOKING"
+  | "LEAD_CREDIT_PACK"
+  | "DUE_DILIGENCE_REPORT"
+  | "BROKERAGE_COMMISSION";
 
 export interface PaymentRequest {
   actor: PublicUser;
@@ -27,6 +44,7 @@ export interface PaymentRequest {
   metadata?: {
     boostTier?: "FEATURED" | "SIGNATURE";
     subscriptionTier?: "GROWTH_BROKER" | "DEVELOPER_PRO";
+    leadPackId?: LeadPackId;
   };
 }
 
@@ -83,6 +101,7 @@ export const bangladeshPaymentGateway: PaymentGateway = {
       let payoutUpdatedAt: string | null = null;
       let resolvedSpaceId: string | null = req.spaceId ?? null;
       let resolvedDealId: string | null = req.dealId ?? null;
+      let pendingDueDiligenceSpaceId: string | null = null;
       let description =
         req.description?.trim() || "ShareYourSpace Transaction";
 
@@ -182,10 +201,158 @@ export const bangladeshPaymentGateway: PaymentGateway = {
           description = `${tier === "DEVELOPER_PRO" ? "Developer Tower Suite Pro" : "Growth Broker Pro"} Subscription`;
         }
 
+        const bonusCredits = SUBSCRIPTION_QUOTAS[tier].monthlyBonusCredits;
         await tx
           .update(users)
-          .set({ subscriptionTier: tier, updatedAt: now })
+          .set({
+            subscriptionTier: tier,
+            leadCredits: sql`${users.leadCredits} + ${bonusCredits}`,
+            updatedAt: now,
+          })
           .where(eq(users.id, actor.id));
+      } else if (req.paymentType === "LEAD_CREDIT_PACK") {
+        const pack = getLeadPackById(req.metadata?.leadPackId ?? "STARTER_5");
+        if (!pack) {
+          throw new DomainError(
+            "A valid leadPackId (STARTER_5, DESK_15, or AGENCY_40) is required.",
+            400
+          );
+        }
+        authoritativeAmountBdt = getLeadPackPriceBdt(
+          pack.id,
+          settings.lead_credit_price_bdt
+        );
+        platformFeeBdt = authoritativeAmountBdt;
+        resolvedSpaceId = null;
+        resolvedDealId = null;
+        if (!req.description?.trim()) {
+          description = `${pack.name} (${pack.credits} Verified Lead Credits)`;
+        }
+
+        await tx
+          .update(users)
+          .set({
+            leadCredits: sql`${users.leadCredits} + ${pack.credits}`,
+            updatedAt: now,
+          })
+          .where(eq(users.id, actor.id));
+      } else if (req.paymentType === "DUE_DILIGENCE_REPORT") {
+        if (!req.spaceId) {
+          throw new DomainError(
+            "spaceId is required to order a Buyer Legal Due Diligence Dossier.",
+            400
+          );
+        }
+        const [space] = await tx
+          .select()
+          .from(spaces)
+          .where(eq(spaces.id, req.spaceId))
+          .limit(1);
+        if (!space) {
+          throw new DomainError("Commercial space not found.", 404);
+        }
+
+        authoritativeAmountBdt = settings.due_diligence_price_bdt;
+        platformFeeBdt = authoritativeAmountBdt;
+        resolvedSpaceId = space.id;
+        resolvedDealId = null;
+        if (!req.description?.trim()) {
+          description = `Independent RAJUK, Khatian & Fire Due Diligence Dossier — ${space.title}`;
+        }
+        pendingDueDiligenceSpaceId = space.id;
+      } else if (req.paymentType === "BROKERAGE_COMMISSION") {
+        if (!req.dealId) {
+          throw new DomainError(
+            "dealId is required to settle commercial brokerage commission.",
+            400
+          );
+        }
+        const [deal] = await tx
+          .select()
+          .from(deals)
+          .where(eq(deals.id, req.dealId))
+          .limit(1);
+        if (!deal) {
+          throw new DomainError("Deal room not found.", 404);
+        }
+        const isParty =
+          deal.buyerId === actor.id ||
+          deal.sellerId === actor.id ||
+          actor.role === "ADMIN";
+        if (!isParty) {
+          throw new DomainError(
+            "Forbidden: only a deal party or admin can settle brokerage commission.",
+            403
+          );
+        }
+        if (
+          !["ACCEPTED", "ESCROW_FUNDED", "CLOSED_WON"].includes(deal.stage)
+        ) {
+          throw new DomainError(
+            `Commercial terms must be ACCEPTED before settling brokerage commission (current stage: ${deal.stage}).`,
+            400
+          );
+        }
+        if (deal.commissionStatus === "COLLECTED") {
+          throw new DomainError(
+            "Brokerage commission for this deal has already been collected.",
+            400
+          );
+        }
+        const [space] = await tx
+          .select()
+          .from(spaces)
+          .where(eq(spaces.id, deal.spaceId))
+          .limit(1);
+        if (!space) {
+          throw new DomainError("Associated commercial space not found.", 404);
+        }
+
+        const econ = computeDealBrokerageEconomics({
+          transactionType: space.transactionType,
+          priceUnit: space.priceUnit,
+          offeredPriceBdt: deal.offeredPriceBdt,
+          requestedSqft: deal.requestedSqft,
+          mandateType: deal.mandateType || space.mandateType,
+          brokerageLeaseMonths: settings.brokerage_lease_months,
+          brokerageSaleFeePct: settings.brokerage_sale_fee_pct,
+          managedFlexSharePct: settings.managed_flex_share_pct,
+          partnerReferralFeePct: settings.partner_referral_fee_pct,
+        });
+
+        authoritativeAmountBdt = econ.totalPayableWithVatBdt;
+        platformFeeBdt = econ.brokerageFeeBdt;
+        resolvedSpaceId = deal.spaceId;
+        resolvedDealId = deal.id;
+        if (!req.description?.trim()) {
+          description = `Commercial Brokerage Settlement + 15% Mushak-6.3 VAT — ${deal.dealCode}`;
+        }
+
+        await tx
+          .update(deals)
+          .set({
+            brokerageFeeBdt: econ.brokerageFeeBdt,
+            vatAmountBdt: econ.vatAmountBdt,
+            commissionStatus: "COLLECTED",
+            updatedAt: now,
+          })
+          .where(eq(deals.id, deal.id));
+
+        await tx.insert(dealMessages).values({
+          id: generateId("msg"),
+          dealId: deal.id,
+          senderId: actor.id,
+          senderRole: actor.role,
+          messageType: "SYSTEM",
+          body: `Settled Corporate Brokerage Fee (${referenceCode}): BDT ${econ.brokerageFeeBdt.toLocaleString("en-IN")} + 15% VAT (BDT ${econ.vatAmountBdt.toLocaleString("en-IN")}) = BDT ${econ.totalPayableWithVatBdt.toLocaleString("en-IN")}. Mushak-6.3 tax invoice issued.`,
+          metadataJson: JSON.stringify({
+            referenceCode,
+            brokerageFeeBdt: econ.brokerageFeeBdt,
+            vatAmountBdt: econ.vatAmountBdt,
+            totalPayableWithVatBdt: econ.totalPayableWithVatBdt,
+          }),
+          createdAt: now,
+        });
       } else {
         // ESCROW_TOKEN or FLEX_BOOKING
         if (!req.dealId) {
@@ -304,6 +471,21 @@ export const bangladeshPaymentGateway: PaymentGateway = {
         description,
         createdAt: now,
       });
+
+      if (pendingDueDiligenceSpaceId) {
+        await tx.insert(dueDiligenceOrders).values({
+          id: generateId("dd"),
+          spaceId: pendingDueDiligenceSpaceId,
+          buyerId: actor.id,
+          paymentId: id,
+          status: "ORDERED",
+          amountBdt: authoritativeAmountBdt,
+          reportSummary:
+            "Order queued with ShareYourSpace Legal & Compliance Desk (48-hour SLA: RAJUK zoning, CS/RS/BS Khatian chain, Fire NOC & laser sqft verification).",
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
 
       return {
         id,

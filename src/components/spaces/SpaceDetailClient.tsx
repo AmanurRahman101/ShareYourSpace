@@ -17,11 +17,14 @@ import {
   FireExtinguisher,
   Handshake,
   Lightning,
+  LockKey,
   MapPin,
+  Phone,
   Printer,
   RoadHorizon,
   Scales,
   SealCheck,
+  ShieldCheck,
   Sparkle,
   Stack,
   Train,
@@ -34,6 +37,7 @@ import {
   type FloorUnit,
   type SpaceDocument,
 } from "@/modules/catalog/finance";
+import { getLeadPackPriceBdt } from "@/modules/monetization/bd-model";
 import {
   DICT,
   formatArea,
@@ -92,17 +96,26 @@ export interface DetailedSpace {
   verificationStatus: string;
   verificationNotes: string | null;
   boostTier: string;
+  mandateType?: "OPEN" | "MANAGED_BROKERAGE" | "MANAGED_FLEX";
   ndaRequiredForDocs: boolean;
   documents: SpaceDocument[];
   viewsCount: number;
   inquiriesCount: number;
   status: string;
+  contactUnlocked?: boolean;
+  buyerDueDiligence?: {
+    id: string;
+    status: string;
+    reportSummary: string | null;
+    createdAt: string;
+  } | null;
   owner: {
     id: string;
     name: string;
     companyName: string | null;
     role: string;
     phone: string;
+    email?: string | null;
     nidVerified: boolean;
     avatarColor: string;
     subscriptionTier: string;
@@ -113,6 +126,7 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
   const router = useRouter();
   const {
     user,
+    refreshUser,
     locale,
     currency,
     areaUnit,
@@ -138,6 +152,11 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
   const [viewingDate, setViewingDate] = useState("2026-12-03");
   const [viewingType, setViewingType] = useState<"IN_PERSON" | "VIRTUAL_360">("IN_PERSON");
   const [openingDeal, setOpeningDeal] = useState(false);
+  const [unlockingContact, setUnlockingContact] = useState(false);
+  const [contactUnlocked, setContactUnlocked] = useState(Boolean(space.contactUnlocked));
+  const [revealedPhone, setRevealedPhone] = useState(space.owner?.phone ?? "");
+  const [revealedEmail, setRevealedEmail] = useState<string | null>(space.owner?.email ?? null);
+  const [ddOrder, setDdOrder] = useState(space.buyerDueDiligence ?? null);
   const reduce = useReducedMotion();
 
   const usdRate = platformSettings.usd_exchange_rate;
@@ -208,6 +227,67 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
     } finally {
       setOpeningDeal(false);
     }
+  }
+
+  async function executeUnlockContact() {
+    setUnlockingContact(true);
+    try {
+      const res = await fetch("/api/leads/unlock", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ spaceId: space.id }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 402 || data.code === "INSUFFICIENT_CREDITS") {
+        const packPrice = getLeadPackPriceBdt(
+          "STARTER_5",
+          platformSettings.lead_credit_price_bdt
+        );
+        toast.info("Top up 5 Verified Lead Credits via bKash/Nagad to reveal direct phone.");
+        openCheckout({
+          title: "Starter Lead Pack (5 Verified Credits)",
+          description: `Instant bKash/Nagad top-up. Automatically reveals direct owner phone for ${space.title}.`,
+          amountBdt: packPrice,
+          paymentType: "LEAD_CREDIT_PACK",
+          metadata: { leadPackId: "STARTER_5" },
+          onSuccess: () => {
+            void executeUnlockContact();
+          },
+        });
+        return;
+      }
+      if (!res.ok) {
+        toast.error(data.error || "Unable to unlock direct contact.");
+        return;
+      }
+      setContactUnlocked(true);
+      if (data.ownerContact?.phone) setRevealedPhone(data.ownerContact.phone);
+      if (data.ownerContact?.email) setRevealedEmail(data.ownerContact.email);
+      await refreshUser();
+      toast.success(
+        data.alreadyUnlocked
+          ? "Direct contact ready."
+          : `Direct contact unlocked (${data.leadCredits} credits remaining).`
+      );
+    } finally {
+      setUnlockingContact(false);
+    }
+  }
+
+  async function handleUnlockContact() {
+    if (!user) {
+      openAuthModal({
+        mode: "login",
+        title: "Sign in to unlock direct landlord contact",
+        description:
+          "Verified members can unlock direct owner phone & email using 1 Lead Credit (pay-as-you-go via bKash/Nagad).",
+        pendingAction: async () => {
+          await executeUnlockContact();
+        },
+      });
+      return;
+    }
+    await executeUnlockContact();
   }
 
   async function handleStartDeal(withViewing: boolean) {
@@ -314,6 +394,18 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
               {space.leedCertified && (
                 <span className="rounded-full bg-[#111111]/85 px-3 py-1.5 text-xs font-medium text-[#f5dfb0] backdrop-blur-md">
                   {space.leedCertified}
+                </span>
+              )}
+              {space.mandateType === "MANAGED_BROKERAGE" && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#111111]/90 px-3 py-1.5 text-xs font-medium text-white backdrop-blur-md">
+                  <ShieldCheck size={13} weight="fill" className="text-[#34d399]" />
+                  Managed Corporate Mandate
+                </span>
+              )}
+              {space.mandateType === "MANAGED_FLEX" && (
+                <span className="inline-flex items-center gap-1 rounded-full bg-[#111111]/90 px-3 py-1.5 text-xs font-medium text-[#f5dfb0] backdrop-blur-md">
+                  <Sparkle size={13} weight="fill" />
+                  Managed Flex Suite
                 </span>
               )}
             </div>
@@ -673,26 +765,64 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
                   Selected: {activeUnit?.label || space.floorNumber} ({formatArea(requestedSqft, areaUnit, locale)})
                 </div>
 
-                {/* Owner Profile */}
+                {/* Owner Profile & Anti-Bypass Contact Masking */}
                 {space.owner && (
-                  <div className="mt-5 flex items-center gap-3 border-y border-[var(--border)] py-4">
-                    <span
-                      className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold text-white"
-                      style={{ backgroundColor: space.owner.avatarColor }}
-                    >
-                      {space.owner.name.charAt(0)}
-                    </span>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--fg)]">
-                        <span className="truncate">{space.owner.name}</span>
-                        {space.owner.nidVerified && (
-                          <SealCheck size={15} weight="fill" className="shrink-0 text-[var(--emerald)]" />
-                        )}
-                      </div>
-                      <div className="truncate text-xs text-[var(--fg-muted)]">
-                        {space.owner.companyName || space.owner.role}
+                  <div className="mt-5 space-y-3 border-y border-[var(--border)] py-4">
+                    <div className="flex items-center gap-3">
+                      <span
+                        className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-base font-bold text-white"
+                        style={{ backgroundColor: space.owner.avatarColor }}
+                      >
+                        {space.owner.name.charAt(0)}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 text-sm font-bold text-[var(--fg)]">
+                          <span className="truncate">{space.owner.name}</span>
+                          {space.owner.nidVerified && (
+                            <SealCheck size={15} weight="fill" className="shrink-0 text-[var(--emerald)]" />
+                          )}
+                        </div>
+                        <div className="truncate text-xs text-[var(--fg-muted)]">
+                          {space.owner.companyName || space.owner.role}
+                        </div>
                       </div>
                     </div>
+
+                    {!isOwner && (
+                      <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3">
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="text-[11px] font-medium text-[var(--fg-subtle)]">
+                              {contactUnlocked ? "Verified Direct Contact" : "Protected Owner Line"}
+                            </div>
+                            <div className="tabular mt-0.5 flex items-center gap-1.5 text-xs font-semibold text-[var(--fg)]">
+                              <Phone size={13} className="shrink-0 text-[var(--emerald)]" />
+                              <span className="truncate">{revealedPhone}</span>
+                            </div>
+                            {contactUnlocked && revealedEmail && (
+                              <div className="mt-0.5 truncate text-[11px] text-[var(--fg-muted)]">
+                                {revealedEmail}
+                              </div>
+                            )}
+                          </div>
+                          {!contactUnlocked ? (
+                            <button
+                              type="button"
+                              disabled={unlockingContact}
+                              onClick={handleUnlockContact}
+                              className="btn-pill-secondary shrink-0 px-3 py-1.5 text-[11px] disabled:opacity-60"
+                            >
+                              <LockKey size={13} weight="bold" />
+                              {unlockingContact ? "Unlocking..." : "Unlock (1 Credit)"}
+                            </button>
+                          ) : (
+                            <span className="shrink-0 rounded-full bg-[var(--emerald-soft)] px-2.5 py-1 text-[10px] font-semibold text-[var(--emerald)]">
+                              Unlocked
+                            </span>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
                 )}
 
@@ -708,7 +838,7 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
                         openCheckout({
                           title: "Upgrade to Signature Corridor Spotlight",
                           description: `30-day top corridor placement & champagne map pin for ${space.title}.`,
-                          amountBdt: 15000,
+                          amountBdt: platformSettings.signature_boost_price_bdt,
                           paymentType: "LISTING_BOOST",
                           spaceId: space.id,
                           metadata: { boostTier: "SIGNATURE" },
@@ -718,7 +848,7 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
                       className="btn-pill-primary w-full py-3 text-sm"
                     >
                       <Sparkle size={16} weight="fill" />
-                      Boost Listing (৳15,000)
+                      Boost Listing ({fmtExact(platformSettings.signature_boost_price_bdt)})
                     </button>
                     {space.verificationStatus !== "VERIFIED" && (
                       <button
@@ -727,7 +857,7 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
                           openCheckout({
                             title: "Order ShareYourSpace Verified Audit",
                             description: `Physical sqft audit, RAJUK zoning check & Fire NOC verification for ${space.title}.`,
-                            amountBdt: 12500,
+                            amountBdt: platformSettings.verification_audit_price_bdt,
                             paymentType: "VERIFICATION_AUDIT",
                             spaceId: space.id,
                             onSuccess: () => router.refresh(),
@@ -736,7 +866,7 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
                         className="btn-pill-secondary w-full py-3 text-sm"
                       >
                         <SealCheck size={16} className="text-[var(--emerald)]" />
-                        Order RAJUK &amp; Fire Audit (৳12,500)
+                        Order RAJUK &amp; Fire Audit ({fmtExact(platformSettings.verification_audit_price_bdt)})
                       </button>
                     )}
                     <Link
@@ -804,8 +934,63 @@ export function SpaceDetailClient({ space }: { space: DetailedSpace }) {
                       <span>Schedule Verified Site Tour</span>
                     </button>
 
+                    {/* Buyer-Paid Legal & RAJUK Due Diligence Dossier */}
+                    <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-3.5">
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="text-xs font-semibold text-[var(--fg)]">
+                          Independent Legal &amp; RAJUK Due Diligence
+                        </div>
+                        <span className="tabular shrink-0 text-xs font-bold text-[var(--emerald)]">
+                          {fmtExact(platformSettings.due_diligence_price_bdt)}
+                        </span>
+                      </div>
+                      <p className="mt-1 text-[11px] leading-relaxed text-[var(--fg-muted)]">
+                        48-hr buyer-side verification: RAJUK commercial permit, CS/RS/BS Khatian chain, Fire NOC validity &amp; laser carpet sqft check before paying advance or salami.
+                      </p>
+                      {ddOrder ? (
+                        <div className="mt-2.5 rounded-xl border border-[var(--emerald)]/35 bg-[var(--emerald-soft)] p-2.5 text-[11px]">
+                          <div className="font-semibold text-[var(--emerald)]">
+                            Dossier Status: {ddOrder.status.replace("_", " ")}
+                          </div>
+                          {ddOrder.reportSummary && (
+                            <p className="mt-1 text-[var(--fg-muted)]">
+                              {ddOrder.reportSummary}
+                            </p>
+                          )}
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            openCheckout({
+                              title: "Order Legal & RAJUK Due Diligence Dossier",
+                              description: `Independent 48-hr RAJUK, Khatian & Fire NOC audit for ${space.title}.`,
+                              amountBdt: platformSettings.due_diligence_price_bdt,
+                              paymentType: "DUE_DILIGENCE_REPORT",
+                              spaceId: space.id,
+                              onSuccess: () => {
+                                setDdOrder({
+                                  id: "ordered-now",
+                                  status: "ORDERED",
+                                  reportSummary:
+                                    "Order queued with ShareYourSpace Legal & Compliance Desk (48-hour SLA).",
+                                  createdAt: new Date().toISOString(),
+                                });
+                              },
+                            })
+                          }
+                          className="btn-pill-secondary mt-2.5 w-full py-2 text-xs"
+                        >
+                          <ShieldCheck size={14} weight="bold" className="text-[var(--emerald)]" />
+                          Order Legal Due Diligence ({fmtExact(platformSettings.due_diligence_price_bdt)})
+                        </button>
+                      )}
+                    </div>
+
                     <p className="text-center text-[11.5px] leading-relaxed text-[var(--fg-subtle)]">
-                      Protected by ShareYourSpace Escrow. Zero upfront buyer fee to sign NDA or submit an LOI.
+                      {space.mandateType === "MANAGED_BROKERAGE"
+                        ? "Managed Corporate Mandate: Mushak-6.3 VAT-compliant brokerage dossier included. Zero upfront fee to inspect."
+                        : "Zero upfront buyer fee to sign NDA or submit an LOI."}
                     </p>
                   </div>
                 )}

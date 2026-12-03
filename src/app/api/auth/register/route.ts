@@ -68,6 +68,7 @@ export async function POST(request: Request) {
       onboardingCompleted: false,
       tokenVersion: 1,
       subscriptionTier: "FREE" as const,
+      leadCredits: 0,
       avatarColor,
       bio: null,
       createdAt: now,

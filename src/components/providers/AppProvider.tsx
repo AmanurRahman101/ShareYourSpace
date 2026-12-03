@@ -13,6 +13,7 @@ import type { PublicUser } from "@/modules/auth/session";
 import type { AreaUnit, CurrencyMode, Locale } from "@/modules/i18n/format";
 import type { PaymentType } from "@/modules/payments/gateway";
 import type { PublicSettings } from "@/modules/settings/service";
+import type { LeadPackId } from "@/modules/monetization/bd-model";
 import { AuthDialog } from "@/components/auth/AuthDialog";
 
 export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
@@ -22,6 +23,12 @@ export const DEFAULT_PUBLIC_SETTINGS: PublicSettings = {
   escrow_fee_pct: 1.5,
   flex_booking_fee_pct: 8.0,
   usd_exchange_rate: 121.5,
+  lead_credit_price_bdt: 500,
+  due_diligence_price_bdt: 18500,
+  brokerage_lease_months: 1.0,
+  brokerage_sale_fee_pct: 1.5,
+  managed_flex_share_pct: 18.0,
+  partner_referral_fee_pct: 4.0,
 };
 
 export type AuthModalMode = "login" | "signin" | "register" | "forgot" | "reset";
@@ -62,6 +69,7 @@ export interface CheckoutIntent {
   metadata?: {
     boostTier?: "FEATURED" | "SIGNATURE";
     subscriptionTier?: "GROWTH_BROKER" | "DEVELOPER_PRO";
+    leadPackId?: LeadPackId;
   };
   onSuccess?: () => void;
   onDone?: () => void;

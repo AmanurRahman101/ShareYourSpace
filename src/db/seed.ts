@@ -1,5 +1,5 @@
 import bcrypt from "bcryptjs";
-import { inArray } from "drizzle-orm";
+import { eq, inArray } from "drizzle-orm";
 import { client, db, ensureDbReady } from "./index";
 import {
   users,
@@ -9,6 +9,8 @@ import {
   dealMessages,
   payments,
   platformSettings,
+  dueDiligenceOrders,
+  partnerReferrals,
 } from "./schema";
 
 const DEMO_USER_IDS = ["usr-buyer-1", "usr-seller-1", "usr-broker-1", "usr-admin-1"];
@@ -19,6 +21,9 @@ async function seed() {
 
   if (isReset) {
     await client.executeMultiple(`
+      DELETE FROM partner_referrals;
+      DELETE FROM due_diligence_orders;
+      DELETE FROM lead_unlocks;
       DELETE FROM admin_audit_logs;
       DELETE FROM password_reset_tokens;
       DELETE FROM deal_messages;
@@ -43,6 +48,15 @@ async function seed() {
         updatedAt: now,
       })
       .where(inArray(users.id, DEMO_USER_IDS));
+
+    await db
+      .update(spaces)
+      .set({ mandateType: "MANAGED_BROKERAGE" })
+      .where(eq(spaces.id, "spc-gulshan-crest"));
+    await db
+      .update(spaces)
+      .set({ mandateType: "MANAGED_FLEX" })
+      .where(eq(spaces.id, "spc-gulshan-flex-share"));
 
     await db
       .insert(platformSettings)
@@ -80,6 +94,7 @@ async function seed() {
       onboardingCompleted: true,
       tokenVersion: 1,
       subscriptionTier: "FREE" as const,
+      leadCredits: 3,
       avatarColor: "#0EA5E9",
       bio: "VP of Expansion scouting Grade-A corporate offices and high-footfall retail lounges across Dhaka and Chattogram.",
       createdAt: "2026-08-14T09:00:00Z",
@@ -103,6 +118,7 @@ async function seed() {
       onboardingCompleted: true,
       tokenVersion: 1,
       subscriptionTier: "DEVELOPER_PRO" as const,
+      leadCredits: 25,
       avatarColor: "#059669",
       bio: "Institutional commercial landlord owning Grade-A office floors in Gulshan Avenue, Banani Road 11, and Tejgaon.",
       createdAt: "2026-06-02T10:30:00Z",
@@ -126,6 +142,7 @@ async function seed() {
       onboardingCompleted: true,
       tokenVersion: 1,
       subscriptionTier: "GROWTH_BROKER" as const,
+      leadCredits: 10,
       avatarColor: "#D4AF6A",
       bio: "Specialist commercial broker for MNC corporate headquarters, LEED-certified RMG warehouses, and Chittagong port logistics.",
       createdAt: "2026-05-19T14:15:00Z",
@@ -149,6 +166,7 @@ async function seed() {
       onboardingCompleted: true,
       tokenVersion: 1,
       subscriptionTier: "DEVELOPER_PRO" as const,
+      leadCredits: 999,
       avatarColor: "#10B981",
       bio: "Platform Operations & RAJUK/Fire Compliance Verification Director.",
       createdAt: "2026-01-10T08:00:00Z",
@@ -1548,6 +1566,67 @@ async function seed() {
     { key: "escrow_fee_pct", value: "1.5", updatedAt: now },
     { key: "flex_booking_fee_pct", value: "8.0", updatedAt: now },
     { key: "usd_exchange_rate", value: "121.5", updatedAt: now },
+  ]);
+
+  await db
+    .update(spaces)
+    .set({ mandateType: "MANAGED_BROKERAGE" })
+    .where(eq(spaces.id, "spc-gulshan-crest"));
+  await db
+    .update(spaces)
+    .set({ mandateType: "MANAGED_FLEX" })
+    .where(eq(spaces.id, "spc-gulshan-flex-share"));
+
+  await db
+    .update(deals)
+    .set({
+      mandateType: "MANAGED_BROKERAGE",
+      brokerageFeeBdt: 1_395_000,
+      vatAmountBdt: 209_250,
+      commissionStatus: "INVOICED",
+    })
+    .where(eq(deals.id, "deal-sys-101"));
+
+  await db
+    .update(deals)
+    .set({
+      mandateType: "MANAGED_FLEX",
+      brokerageFeeBdt: 47_520,
+      vatAmountBdt: 7_128,
+      commissionStatus: "PENDING",
+    })
+    .where(eq(deals.id, "deal-sys-102"));
+
+  await db.insert(dueDiligenceOrders).values([
+    {
+      id: "dd-seed-1",
+      spaceId: "spc-gulshan-crest",
+      buyerId: "usr-buyer-1",
+      paymentId: "pay-2",
+      status: "DELIVERED",
+      amountBdt: 18500,
+      reportSummary:
+        "RAJUK Commercial Approval (Ref 2022/G-14) verified. CS/RS/BS Khatian mutation clean, Fire Service NOC valid through Dec 2027, laser floor measurement confirmed at 12,380 sqft net usable.",
+      createdAt: "2026-11-05T14:25:00Z",
+      updatedAt: "2026-11-06T11:00:00Z",
+    },
+  ]);
+
+  await db.insert(partnerReferrals).values([
+    {
+      id: "ref-seed-1",
+      userId: "usr-buyer-1",
+      spaceId: "spc-gulshan-crest",
+      dealId: "deal-sys-101",
+      serviceType: "INTERIOR_FITOUT",
+      estimatedBudgetBdt: 13_640_000,
+      referralFeePct: 4.0,
+      estimatedCommissionBdt: 545_600,
+      status: "QUALIFIED",
+      notes: "6,200 sqft Gulshan-2 FinTech HQ turnkey fit-out + MEP quotation requested.",
+      createdAt: "2026-11-18T10:15:00Z",
+      updatedAt: "2026-11-19T16:30:00Z",
+    },
   ]);
 
   console.log(`Seeded ${demoUsers.length} users, ${seededSpaces.length} commercial spaces, 2 active deals, and 4 monetization transactions.`);

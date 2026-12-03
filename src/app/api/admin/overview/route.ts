@@ -5,6 +5,9 @@ import { db } from "@/db";
 import {
   adminAuditLogs,
   deals,
+  dueDiligenceOrders,
+  leadUnlocks,
+  partnerReferrals,
   payments,
   platformSettings,
   spaces,
@@ -74,19 +77,37 @@ export async function GET() {
   const auth = await requireAdmin();
   if (auth.error) return auth.error;
 
-  const [allUsers, allSpaces, allDeals, allPayments, settings, rawAuditLogs] =
-    await Promise.all([
-      db.select().from(users).orderBy(desc(users.createdAt)),
-      db.select().from(spaces).orderBy(desc(spaces.createdAt)),
-      db.select().from(deals).orderBy(desc(deals.updatedAt)),
-      db.select().from(payments).orderBy(desc(payments.createdAt)),
-      db.select().from(platformSettings),
-      db
-        .select()
-        .from(adminAuditLogs)
-        .orderBy(desc(adminAuditLogs.createdAt))
-        .limit(120),
-    ]);
+  const [
+    allUsers,
+    allSpaces,
+    allDeals,
+    allPayments,
+    settings,
+    rawAuditLogs,
+    allDueDiligence,
+    allReferrals,
+    allLeadUnlocks,
+  ] = await Promise.all([
+    db.select().from(users).orderBy(desc(users.createdAt)),
+    db.select().from(spaces).orderBy(desc(spaces.createdAt)),
+    db.select().from(deals).orderBy(desc(deals.updatedAt)),
+    db.select().from(payments).orderBy(desc(payments.createdAt)),
+    db.select().from(platformSettings),
+    db
+      .select()
+      .from(adminAuditLogs)
+      .orderBy(desc(adminAuditLogs.createdAt))
+      .limit(120),
+    db
+      .select()
+      .from(dueDiligenceOrders)
+      .orderBy(desc(dueDiligenceOrders.createdAt)),
+    db
+      .select()
+      .from(partnerReferrals)
+      .orderBy(desc(partnerReferrals.createdAt)),
+    db.select().from(leadUnlocks),
+  ]);
 
   const userMap = new Map(allUsers.map((u) => [u.id, u]));
   const spaceMap = new Map(allSpaces.map((s) => [s.id, s]));
@@ -175,6 +196,43 @@ export async function GET() {
     notes: extractLogNote(log.detailsJson),
   }));
 
+  const enrichedDueDiligence = allDueDiligence.map((o) => {
+    const sp = spaceMap.get(o.spaceId);
+    const buyer = userMap.get(o.buyerId);
+    return {
+      ...o,
+      spaceTitle: sp?.title ?? "Commercial Space",
+      spaceSlug: sp?.slug ?? "",
+      spaceZone: sp?.zone ?? "",
+      buyerName: buyer?.name ?? "Buyer",
+      buyerEmail: buyer?.email ?? "",
+    };
+  });
+
+  const enrichedReferrals = allReferrals.map((r) => {
+    const u = userMap.get(r.userId);
+    const sp = r.spaceId ? spaceMap.get(r.spaceId) : undefined;
+    const dl = r.dealId ? dealMap.get(r.dealId) : undefined;
+    return {
+      ...r,
+      userName: u?.name ?? "Member",
+      userEmail: u?.email ?? "",
+      spaceTitle: sp?.title ?? null,
+      dealCode: dl?.dealCode ?? null,
+    };
+  });
+
+  const brokeragePipelineBdt = allDeals
+    .filter((d) => d.stage !== "CANCELLED" && d.commissionStatus !== "COLLECTED")
+    .reduce((acc, d) => acc + (d.brokerageFeeBdt || 0), 0);
+  const brokerageCollectedBdt = allDeals
+    .filter((d) => d.commissionStatus === "COLLECTED")
+    .reduce((acc, d) => acc + (d.brokerageFeeBdt || 0), 0);
+  const partnerReferralPipelineBdt = allReferrals.reduce(
+    (acc, r) => acc + (r.estimatedCommissionBdt || 0),
+    0
+  );
+
   return NextResponse.json({
     metrics: {
       totalUsers: allUsers.length,
@@ -202,12 +260,20 @@ export async function GET() {
       totalEscrowHeldBdt,
       escrowHeldBdt: totalEscrowHeldBdt,
       totalPayoutsReleasedBdt,
+      brokeragePipelineBdt,
+      brokerageCollectedBdt,
+      pendingDueDiligence: allDueDiligence.filter((o) => o.status !== "DELIVERED")
+        .length,
+      partnerReferralPipelineBdt,
+      leadUnlocksCount: allLeadUnlocks.length,
     },
     users: allUsers.map(toPublicUser),
     spaces: allSpaces,
     deals: enrichedDeals,
     payments: allPayments,
     payouts,
+    dueDiligenceOrders: enrichedDueDiligence,
+    partnerReferrals: enrichedReferrals,
     auditLogs,
     settings: Object.fromEntries(settings.map((s) => [s.key, s.value])),
   });
