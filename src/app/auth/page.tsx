@@ -334,7 +334,7 @@ function AuthPageContent() {
               non-admin sample account below.
             </p>
 
-            <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="mt-6 grid grid-cols-1 gap-3">
               {SAMPLE_ACCOUNTS.map((p) => {
                 const Icon = p.icon;
                 return (
@@ -360,31 +360,33 @@ function AuthPageContent() {
                         }
                       }
                     }}
-                    className="pressable hover-lift group flex flex-col items-start rounded-[24px] border border-[var(--border)] bg-[var(--bg-card)] p-4 text-left disabled:opacity-60"
+                    className="pressable hover-lift group flex items-center justify-between gap-4 rounded-[20px] border border-[var(--border)] bg-[var(--bg-card)] p-4 text-left disabled:opacity-60"
                   >
-                    <div className="flex w-full items-center justify-between">
-                      <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--fg)]">
-                        <Icon size={19} weight="duotone" />
+                    <div className="flex min-w-0 items-center gap-3.5">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--bg-elevated)] text-[var(--fg)]">
+                        <Icon size={20} weight="duotone" />
                       </span>
-                      <ArrowRight
-                        size={16}
-                        className="text-[var(--fg-subtle)] transition-transform group-hover:translate-x-0.5 group-hover:text-[var(--fg)]"
-                      />
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium text-[var(--fg)]">
+                          {p.title}
+                        </div>
+                        <div className="mt-0.5 truncate text-xs text-[var(--fg-muted)]">
+                          {p.name} &bull; {p.org}
+                        </div>
+                        <div className="tabular mt-1 truncate text-xs text-[var(--fg-subtle)]">
+                          {p.email}
+                        </div>
+                      </div>
                     </div>
-                    <div className="mt-3 text-sm font-medium text-[var(--fg)]">
-                      {p.title}
-                    </div>
-                    <div className="mt-0.5 text-xs text-[var(--fg-muted)]">
-                      {p.name} &bull; {p.org}
-                    </div>
-                    <div className="tabular mt-2 text-[11px] text-[var(--fg-subtle)]">
-                      {p.email}
-                    </div>
+                    <ArrowRight
+                      size={16}
+                      className="shrink-0 text-[var(--fg-subtle)] transition-transform [@media(hover:hover)]:group-hover:translate-x-0.5 [@media(hover:hover)]:group-hover:text-[var(--fg)]"
+                    />
                   </button>
                 );
               })}
             </div>
-            <p className="mt-4 text-xs text-[var(--fg-subtle)]">
+            <p className="mt-4 text-xs text-[var(--fg-muted)]">
               Sample accounts cover non-admin roles only (Buyer, Landlord, Broker).
               Administrators must sign in manually using their account credentials.
             </p>
@@ -586,7 +588,7 @@ function AuthPageContent() {
                     >
                       Work Email
                     </label>
-                    <span className="mb-1 block text-[11px] text-[var(--fg-subtle)]">
+                    <span className="mb-1 block text-xs text-[var(--fg-subtle)]">
                       Format: name@company.com
                     </span>
                     <input
@@ -625,7 +627,7 @@ function AuthPageContent() {
                         </button>
                       )}
                     </div>
-                    <span className="mb-1 block text-[11px] text-[var(--fg-subtle)]">
+                    <span className="mb-1 block text-xs text-[var(--fg-subtle)]">
                       At least 6 characters
                     </span>
                     <input
@@ -649,7 +651,8 @@ function AuthPageContent() {
 
                   <button
                     type="submit"
-                    disabled={busy || !hydrated}
+                    disabled={busy}
+                    aria-busy={busy || !hydrated}
                     className="btn-pill-primary mt-2 w-full py-3 text-sm disabled:opacity-60"
                   >
                     {busy

@@ -2,13 +2,21 @@
 
 import React, { useMemo, useState } from "react";
 import {
+  CaretDown,
   ClockCounterClockwise,
   CurrencyCircleDollar,
   PaintBrushBroad,
   ShieldCheck,
   Vault,
 } from "@phosphor-icons/react";
-import { formatMoney, type CurrencyMode, type Locale } from "@/modules/i18n/format";
+import {
+  formatMoney,
+  formatPaymentMethod,
+  formatPaymentType,
+  formatStatusLabel,
+  type CurrencyMode,
+  type Locale,
+} from "@/modules/i18n/format";
 import { cn } from "@/lib/utils";
 import type {
   AdminAuditLogRow,
@@ -92,38 +100,38 @@ export function RevenuePayoutsTab({
       {metrics && (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
-            <div className="text-[11px] text-[var(--fg-muted)]">Brokerage Mandate Pipeline</div>
+            <div className="text-xs text-[var(--fg-muted)]">Brokerage Mandate Pipeline</div>
             <div className="tabular mt-1 text-lg font-semibold text-[var(--emerald)]">
               {formatMoney(metrics.brokeragePipelineBdt ?? 0, currency, locale, true, usdRate)}
             </div>
-            <div className="tabular text-[11px] text-[var(--fg-subtle)]">
+            <div className="tabular mt-0.5 text-xs text-[var(--fg-muted)]">
               Collected: {formatMoney(metrics.brokerageCollectedBdt ?? 0, currency, locale, true, usdRate)}
             </div>
           </div>
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
-            <div className="text-[11px] text-[var(--fg-muted)]">Fit-Out &amp; Partner Pipeline</div>
+            <div className="text-xs text-[var(--fg-muted)]">Fit-Out &amp; Partner Pipeline</div>
             <div className="tabular mt-1 text-lg font-semibold text-[var(--champagne)]">
               {formatMoney(metrics.partnerReferralPipelineBdt ?? 0, currency, locale, true, usdRate)}
             </div>
-            <div className="text-[11px] text-[var(--fg-subtle)]">
-              {partnerReferrals.length} B2B partner referrals
+            <div className="mt-0.5 text-xs text-[var(--fg-muted)]">
+              {partnerReferrals.length} B2B partner {partnerReferrals.length === 1 ? "referral" : "referrals"}
             </div>
           </div>
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
-            <div className="text-[11px] text-[var(--fg-muted)]">Verified Lead Unlocks</div>
+            <div className="text-xs text-[var(--fg-muted)]">Verified Lead Unlocks</div>
             <div className="tabular mt-1 text-lg font-semibold text-[var(--fg)]">
               {metrics.leadUnlocksCount ?? 0}
             </div>
-            <div className="text-[11px] text-[var(--fg-subtle)]">
+            <div className="mt-0.5 text-xs text-[var(--fg-muted)]">
               Anti-bypass credit redemptions
             </div>
           </div>
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
-            <div className="text-[11px] text-[var(--fg-muted)]">Buyer Legal Dossiers</div>
+            <div className="text-xs text-[var(--fg-muted)]">Buyer Legal Dossiers</div>
             <div className="tabular mt-1 text-lg font-semibold text-[var(--fg)]">
               {dueDiligenceOrders.length} ({metrics.pendingDueDiligence ?? 0} open)
             </div>
-            <div className="text-[11px] text-[var(--fg-subtle)]">
+            <div className="mt-0.5 text-xs text-[var(--fg-muted)]">
               48-hr RAJUK &amp; Khatian SLA
             </div>
           </div>
@@ -145,15 +153,17 @@ export function RevenuePayoutsTab({
               >
                 <div>
                   <div className="font-medium text-[var(--fg)]">
-                    {stream.replace(/_/g, " ")}
+                    {formatPaymentType(stream)}
                   </div>
-                  <div className="text-[var(--fg-subtle)]">{stat.count} transactions</div>
+                  <div className="text-[var(--fg-muted)]">
+                    {stat.count} {stat.count === 1 ? "transaction" : "transactions"}
+                  </div>
                 </div>
                 <div className="text-right tabular">
                   <div className="font-semibold text-[var(--emerald)]">
                     {formatMoney(stat.fee, currency, locale, false, usdRate)} net
                   </div>
-                  <div className="text-[var(--fg-subtle)]">
+                  <div className="text-[var(--fg-muted)]">
                     {formatMoney(stat.gross, currency, locale, false, usdRate)} gross
                   </div>
                 </div>
@@ -175,9 +185,9 @@ export function RevenuePayoutsTab({
               >
                 <div>
                   <div className="font-medium text-[var(--fg)]">
-                    {method.replace(/_/g, " ")}
+                    {formatPaymentMethod(method)}
                   </div>
-                  <div className="text-[var(--fg-subtle)]">{stat.count} settled</div>
+                  <div className="text-[var(--fg-muted)]">{stat.count} settled</div>
                 </div>
                 <div className="text-right tabular">
                   <div className="font-semibold text-[var(--fg)]">
@@ -205,7 +215,7 @@ export function RevenuePayoutsTab({
         ) : (
           <div className="mt-4 overflow-x-auto">
             <table className="w-full min-w-[680px] text-left text-xs">
-              <thead className="border-b border-[var(--border)] text-[var(--fg-subtle)]">
+              <thead className="border-b border-[var(--border)] text-[var(--fg-muted)]">
                 <tr>
                   <th className="pb-3 pr-3">Ref</th>
                   <th className="pb-3 pr-3">Deal / Space</th>
@@ -223,7 +233,7 @@ export function RevenuePayoutsTab({
                     </td>
                     <td className="py-3 pr-3 text-[var(--fg)]">
                       {po.dealCode ? `${po.dealCode} • ` : ""}
-                      {po.spaceTitle || po.paymentType}
+                      {po.spaceTitle || formatPaymentType(po.paymentType)}
                     </td>
                     <td className="py-3 pr-3 text-[var(--fg-muted)]">
                       {po.sellerName}
@@ -231,7 +241,7 @@ export function RevenuePayoutsTab({
                     <td className="py-3 pr-3">
                       <span
                         className={cn(
-                          "rounded-full px-2.5 py-0.5 text-[11px] font-medium",
+                          "rounded-full px-2.5 py-0.5 text-xs font-medium",
                           po.payoutStatus === "RELEASED"
                             ? "bg-[var(--emerald-soft)] text-[var(--emerald)]"
                             : po.payoutStatus === "REFUNDED"
@@ -239,7 +249,7 @@ export function RevenuePayoutsTab({
                             : "bg-[var(--champagne-soft)] text-[var(--champagne)]"
                         )}
                       >
-                        {po.payoutStatus}
+                        {formatStatusLabel(po.payoutStatus)}
                       </span>
                     </td>
                     <td className="tabular py-3 pr-3 text-right text-[var(--fg)]">
@@ -277,21 +287,21 @@ export function RevenuePayoutsTab({
                   {p.referenceCode}
                 </td>
                 <td className="p-4 text-xs font-medium text-[var(--fg)]">
-                  {p.paymentType.replace(/_/g, " ")}
+                  {formatPaymentType(p.paymentType)}
                 </td>
                 <td className="p-4 text-xs text-[var(--fg-muted)]">
-                  {p.method.replace(/_/g, " ")}
+                  {formatPaymentMethod(p.method)}
                 </td>
                 <td className="p-4 text-xs">
                   <span
                     className={cn(
-                      "rounded-full px-2.5 py-0.5 text-[11px] font-medium",
+                      "rounded-full px-2.5 py-0.5 text-xs font-medium",
                       p.status === "REFUNDED"
                         ? "bg-[var(--danger-soft)] text-[var(--danger)]"
                         : "bg-[var(--emerald-soft)] text-[var(--emerald)]"
                     )}
                   >
-                    {p.status}
+                    {formatStatusLabel(p.status)}
                   </span>
                 </td>
                 <td className="p-4 text-xs text-[var(--fg-muted)]">
@@ -323,7 +333,7 @@ export function RevenuePayoutsTab({
           <div className="mt-4 space-y-3">
             {dueDiligenceOrders.map((order) => {
               const isBusy = busyId === order.id;
-              const noteVal = ddNotes[order.id] ?? order.reportSummary ?? "";
+              const draftSummary = ddNotes[order.id] ?? "";
               return (
                 <div
                   key={order.id}
@@ -340,21 +350,31 @@ export function RevenuePayoutsTab({
                       <span className="tabular font-semibold text-[var(--emerald)]">
                         {formatMoney(order.amountBdt, currency, locale, false, usdRate)}
                       </span>
-                      <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--fg)]">
-                        {order.status}
+                      <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--fg)]">
+                        {formatStatusLabel(order.status)}
                       </span>
                     </div>
                   </div>
+                  {order.reportSummary && (
+                    <div className="mt-2 rounded-xl border border-[var(--border)] bg-[var(--bg-card)] px-3 py-2 text-xs text-[var(--fg-muted)]">
+                      <span className="font-medium text-[var(--fg)]">Filed Dossier Summary: </span>
+                      {order.reportSummary}
+                    </div>
+                  )}
                   <div className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center">
                     <input
                       type="text"
-                      value={noteVal}
+                      value={draftSummary}
                       onChange={(e) =>
                         setDdNotes((prev) => ({ ...prev, [order.id]: e.target.value }))
                       }
-                      placeholder="Compliance dossier findings (RAJUK permit, Khatian chain, Fire NOC)..."
+                      placeholder={
+                        order.reportSummary
+                          ? "Enter new findings to update dossier summary..."
+                          : "Compliance dossier findings (RAJUK permit, Khatian chain, Fire NOC)..."
+                      }
                       aria-label={`Due diligence summary for ${order.spaceTitle}`}
-                      className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg-card)] px-3.5 text-xs text-[var(--fg)]"
+                      className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-card)] px-3.5 py-2 text-xs text-[var(--fg)] placeholder:text-[var(--fg-subtle)]"
                     />
                     {onPatchDueDiligence && (
                       <div className="flex flex-wrap gap-1.5">
@@ -364,11 +384,15 @@ export function RevenuePayoutsTab({
                           onClick={() =>
                             onPatchDueDiligence(
                               order.id,
-                              { status: "IN_REVIEW", reportSummary: noteVal.trim() || undefined },
+                              {
+                                status: "IN_REVIEW",
+                                reportSummary:
+                                  draftSummary.trim() || order.reportSummary || undefined,
+                              },
                               `Marked dossier for ${order.spaceTitle} IN REVIEW.`
                             )
                           }
-                          className="btn-pill-secondary h-8 px-3 text-[11px] disabled:opacity-50"
+                          className="btn-pill-secondary h-9 px-3.5 text-xs disabled:opacity-50"
                         >
                           In Review
                         </button>
@@ -381,13 +405,14 @@ export function RevenuePayoutsTab({
                               {
                                 status: "DELIVERED",
                                 reportSummary:
-                                  noteVal.trim() ||
+                                  draftSummary.trim() ||
+                                  order.reportSummary ||
                                   "RAJUK commercial occupancy, CS/RS/BS Khatian chain, and Fire NOC verified clean.",
                               },
                               `Delivered legal dossier to ${order.buyerName}.`
                             )
                           }
-                          className="btn-pill-primary h-8 px-3 text-[11px] disabled:opacity-50"
+                          className="btn-pill-primary h-9 px-3.5 text-xs disabled:opacity-50"
                         >
                           Mark Delivered
                         </button>
@@ -423,13 +448,13 @@ export function RevenuePayoutsTab({
                   <div className="min-w-0 space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <span className="font-semibold text-[var(--fg)]">
-                        {ref.serviceType.replace(/_/g, " ")}
+                        {formatStatusLabel(ref.serviceType)}
                       </span>
                       {ref.dealCode && (
-                        <span className="tabular text-[var(--emerald)]">{ref.dealCode}</span>
+                        <span className="tabular font-medium text-[var(--emerald)]">{ref.dealCode}</span>
                       )}
-                      <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--fg)]">
-                        {ref.status}
+                      <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--fg)]">
+                        {formatStatusLabel(ref.status)}
                       </span>
                     </div>
                     <div className="text-[var(--fg-muted)]">
@@ -443,34 +468,41 @@ export function RevenuePayoutsTab({
                       </span>
                     </div>
                     {ref.notes && (
-                      <div className="text-[var(--fg-subtle)]">{ref.notes}</div>
+                      <div className="text-[var(--fg-muted)]">{ref.notes}</div>
                     )}
                   </div>
                   {onPatchReferral && (
-                    <select
-                      aria-label={`Referral status for ${ref.id}`}
-                      disabled={isBusy}
-                      value={ref.status}
-                      onChange={(e) =>
-                        onPatchReferral(
-                          ref.id,
-                          {
-                            status: e.target.value as
-                              | "NEW"
-                              | "QUALIFIED"
-                              | "CONTRACTED"
-                              | "COMMISSION_PAID",
-                          },
-                          `Updated partner referral status to ${e.target.value}.`
-                        )
-                      }
-                      className="h-9 shrink-0 rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] px-3 text-xs font-medium text-[var(--fg)]"
-                    >
-                      <option value="NEW">NEW</option>
-                      <option value="QUALIFIED">QUALIFIED</option>
-                      <option value="CONTRACTED">CONTRACTED</option>
-                      <option value="COMMISSION_PAID">COMMISSION PAID</option>
-                    </select>
+                    <div className="relative inline-flex shrink-0 items-center self-start sm:self-center">
+                      <select
+                        aria-label={`Referral status for ${ref.id}`}
+                        disabled={isBusy}
+                        value={ref.status}
+                        onChange={(e) =>
+                          onPatchReferral(
+                            ref.id,
+                            {
+                              status: e.target.value as
+                                | "NEW"
+                                | "QUALIFIED"
+                                | "CONTRACTED"
+                                | "COMMISSION_PAID",
+                            },
+                            `Updated partner referral status to ${e.target.value}.`
+                          )
+                        }
+                        className="h-10 appearance-none rounded-full border border-[var(--border-strong)] bg-[var(--bg-card)] pl-3.5 pr-8 text-xs font-medium leading-none text-[var(--fg)]"
+                      >
+                        <option value="NEW">New</option>
+                        <option value="QUALIFIED">Qualified</option>
+                        <option value="CONTRACTED">Contracted</option>
+                        <option value="COMMISSION_PAID">Commission Paid</option>
+                      </select>
+                      <CaretDown
+                        size={11}
+                        weight="bold"
+                        className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]"
+                      />
+                    </div>
                   )}
                 </div>
               );
@@ -504,12 +536,12 @@ export function RevenuePayoutsTab({
                     on {log.targetType} ({log.targetId}) by {log.adminName}
                   </span>
                   {log.notes && (
-                    <div className="mt-0.5 text-[var(--fg-subtle)]">
+                    <div className="mt-0.5 text-[var(--fg-muted)]">
                       Note: {log.notes}
                     </div>
                   )}
                 </div>
-                <div className="tabular shrink-0 text-[11px] text-[var(--fg-subtle)]">
+                <div className="tabular shrink-0 text-xs text-[var(--fg-muted)]">
                   {new Date(log.createdAt).toLocaleString()}
                 </div>
               </div>

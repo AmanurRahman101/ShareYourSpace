@@ -354,6 +354,9 @@ export function AuthDialog() {
                       placeholder="e.g. Mahmudul Hasan"
                       className="field-input"
                     />
+                    <div className="field-error">
+                      Enter your full name (at least 2 characters).
+                    </div>
                   </div>
 
                   <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -374,6 +377,9 @@ export function AuthDialog() {
                         onChange={(e) => setPhone(e.target.value)}
                         className="field-input"
                       />
+                      <div className="field-error">
+                        Enter a valid Bangladesh phone number.
+                      </div>
                     </div>
                     <div>
                       <label
@@ -433,6 +439,9 @@ export function AuthDialog() {
                   placeholder="you@company.com"
                   className="field-input"
                 />
+                <div className="field-error">
+                  Enter a valid email address.
+                </div>
               </div>
 
               <div>
@@ -469,6 +478,9 @@ export function AuthDialog() {
                   placeholder="At least 6 characters"
                   className="field-input"
                 />
+                <div className="field-error">
+                  Password must be at least 6 characters.
+                </div>
               </div>
 
               <button
@@ -656,7 +668,7 @@ export function AuthDialog() {
                       <span className="mt-1.5 text-xs font-medium text-[var(--fg)]">
                         {item.label}
                       </span>
-                      <span className="text-[11px] text-[var(--fg-subtle)]">
+                      <span className="text-xs text-[var(--fg-muted)]">
                         {item.subtitle}
                       </span>
                     </button>

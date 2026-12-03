@@ -212,8 +212,13 @@ export default function ListSpaceWizardPage() {
   }
 
   function goToStep(targetStep: number) {
-    if (targetStep > step && !validateStep(step)) {
-      return;
+    if (targetStep > step) {
+      for (let s = 1; s < targetStep; s += 1) {
+        if (!validateStep(s)) {
+          setStep(s);
+          return;
+        }
+      }
     }
     setStepError(null);
     setStep(targetStep);
@@ -282,14 +287,19 @@ export default function ListSpaceWizardPage() {
         title: data.space.title,
       });
       toast.success("Your commercial space is now live on the 3D map and catalog.");
+    } catch {
+      toast.error("Network error while publishing commercial space.");
     } finally {
       setSubmitting(false);
     }
   }
 
   async function handlePublish() {
-    if (!validateStep(1) || !validateStep(2) || !validateStep(3) || !validateStep(4)) {
-      return;
+    for (let s = 1; s <= 4; s += 1) {
+      if (!validateStep(s)) {
+        setStep(s);
+        return;
+      }
     }
     let activeUser = user;
     if (!activeUser && authLoading) {
@@ -333,8 +343,24 @@ export default function ListSpaceWizardPage() {
               <strong>{published.title}</strong> is immediately searchable in the catalog and plotted on the live 3D commercial map.
             </p>
 
-            {/* Instant Monetization Upgrade Upsell */}
-            <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="mt-6 flex flex-wrap gap-3">
+              <Link
+                href={`/spaces/${published.slug}`}
+                className="btn-pill-primary inline-flex items-center gap-2 px-6 py-3 text-sm"
+              >
+                <span>View Live Listing</span>
+                <ArrowRight size={15} weight="bold" />
+              </Link>
+              <Link
+                href="/dashboard"
+                className="btn-pill-secondary inline-flex items-center gap-2 px-6 py-3 text-sm"
+              >
+                Open Seller Dashboard
+              </Link>
+            </div>
+
+            {/* Optional Monetization Upgrade */}
+            <div className="mt-7 grid grid-cols-1 gap-3 border-t border-[var(--border)] pt-6 sm:grid-cols-2">
               <button
                 type="button"
                 onClick={() =>
@@ -382,22 +408,6 @@ export default function ListSpaceWizardPage() {
                 </p>
               </button>
             </div>
-
-            <div className="mt-7 flex flex-wrap gap-3">
-              <Link
-                href={`/spaces/${published.slug}`}
-                className="btn-pill-primary inline-flex items-center gap-2 px-6 py-3 text-sm"
-              >
-                <span>View Live Listing</span>
-                <ArrowRight size={15} weight="bold" />
-              </Link>
-              <Link
-                href="/dashboard"
-                className="btn-pill-secondary inline-flex items-center gap-2 px-6 py-3 text-sm"
-              >
-                Open Seller Dashboard
-              </Link>
-            </div>
           </div>
         </div>
       </div>
@@ -444,7 +454,7 @@ export default function ListSpaceWizardPage() {
                     ? "border-[var(--cta)] bg-[var(--cta)] text-[var(--cta-fg)]"
                     : done
                     ? "border-[var(--border-strong)] bg-[var(--bg-card)] text-[var(--fg)]"
-                    : "border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--fg-subtle)]"
+                    : "border-[var(--border)] bg-[var(--bg-subtle)] text-[var(--fg-muted)]"
                 )}
               >
                 {label}
@@ -540,10 +550,10 @@ export default function ListSpaceWizardPage() {
                       )}
                     >
                       <div className="text-xs font-semibold text-[var(--fg)]">{m.title}</div>
-                      <div className="tabular mt-0.5 text-[11px] font-medium text-[var(--emerald)]">
+                      <div className="tabular mt-0.5 text-xs font-medium text-[var(--emerald)]">
                         {m.fee}
                       </div>
-                      <p className="mt-1 text-[11px] leading-snug text-[var(--fg-muted)]">
+                      <p className="mt-1 text-xs leading-snug text-[var(--fg-muted)]">
                         {m.desc}
                       </p>
                     </button>
@@ -724,7 +734,7 @@ export default function ListSpaceWizardPage() {
                     onChange={(e) => setTotalAreaSqft(Math.max(100, Number(e.target.value)))}
                     className="field-input tabular"
                   />
-                  <span className="tabular mt-1 block text-[11px] text-[var(--emerald)]">
+                  <span className="tabular mt-1 block text-xs font-medium text-[var(--emerald)]">
                     = {(totalAreaSqft / SQFT_PER_KATHA).toFixed(2)} Katha
                   </span>
                 </div>
@@ -1050,7 +1060,7 @@ export default function ListSpaceWizardPage() {
                       )}
                     >
                       <img src={p.url} alt={p.label} className="aspect-[16/10] w-full object-cover" />
-                      <div className="truncate bg-[var(--bg-elevated)] px-2 py-1.5 text-[11px] font-medium text-[var(--fg)]">
+                      <div className="truncate bg-[var(--bg-elevated)] px-2 py-1.5 text-xs font-medium text-[var(--fg)]">
                         {p.label}
                       </div>
                     </button>

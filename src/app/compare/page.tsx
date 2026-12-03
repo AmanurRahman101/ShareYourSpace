@@ -18,13 +18,20 @@ interface FullCompareItem extends SpaceCardItem {
 }
 
 export default function ComparePage() {
-  const { compareIds, toggleCompare, clearCompare, currency, locale, areaUnit } = useApp();
+  const { compareIds, toggleCompare, clearCompare, currency, locale, areaUnit, platformSettings } =
+    useApp();
+  const usdRate = platformSettings.usd_exchange_rate;
   const [items, setItems] = useState<FullCompareItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   useEffect(() => {
+    setErrorMsg(null);
     fetch("/api/spaces")
-      .then((r) => r.json())
+      .then((r) => {
+        if (!r.ok) throw new Error("Unable to load comparison matrix.");
+        return r.json();
+      })
       .then((d) => {
         const all: FullCompareItem[] = d.spaces || [];
         const picked =
@@ -32,6 +39,9 @@ export default function ComparePage() {
             ? all.filter((s) => compareIds.includes(s.id))
             : all.slice(0, 3);
         setItems(picked);
+      })
+      .catch(() => {
+        setErrorMsg("Unable to load comparison matrix right now.");
       })
       .finally(() => setLoading(false));
   }, [compareIds]);
@@ -65,6 +75,13 @@ export default function ComparePage() {
 
         {loading ? (
           <div className="mt-8 h-96 animate-pulse rounded-[28px] border border-[var(--border)] bg-[var(--bg-card)]" />
+        ) : errorMsg ? (
+          <div
+            role="alert"
+            className="mt-8 rounded-[24px] border border-[var(--danger)]/35 bg-[var(--danger-soft)] p-8 text-center text-sm font-medium text-[var(--danger)]"
+          >
+            {errorMsg}
+          </div>
         ) : (
           <div className="mt-8 overflow-x-auto rounded-[28px] border border-[var(--border)] bg-[var(--bg-card)]">
             <table className="w-full min-w-[760px] border-collapse text-left text-sm">
@@ -94,7 +111,7 @@ export default function ComparePage() {
                         <button
                           type="button"
                           onClick={() => toggleCompare(sp.id)}
-                          className="mt-2 text-xs font-medium text-[var(--fg-subtle)] hover:text-[var(--danger)]"
+                          className="pressable mt-2 text-xs font-medium text-[var(--fg-muted)] hover:text-[var(--danger)]"
                         >
                           Remove
                         </button>
@@ -108,7 +125,7 @@ export default function ComparePage() {
                   <td className="p-4 font-medium text-[var(--fg-muted)]">Headline Price</td>
                   {items.map((sp) => (
                     <td key={sp.id} className="tabular p-4 font-bold text-[var(--fg)]">
-                      {formatPriceWithUnit(sp.priceAmountBdt, sp.priceUnit, currency, locale)}
+                      {formatPriceWithUnit(sp.priceAmountBdt, sp.priceUnit, currency, locale, usdRate)}
                     </td>
                   ))}
                 </tr>
@@ -136,7 +153,7 @@ export default function ComparePage() {
                     });
                     return (
                       <td key={sp.id} className="tabular p-4 font-semibold text-[var(--champagne)]">
-                        {formatMoney(c.totalUpfrontCashBdt, currency, locale, true)}
+                        {formatMoney(c.totalUpfrontCashBdt, currency, locale, true, usdRate)}
                       </td>
                     );
                   })}

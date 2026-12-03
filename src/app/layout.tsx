@@ -99,11 +99,11 @@ export default async function RootLayout({
     >
       <head>
         <meta name="color-scheme" content="light dark" suppressHydrationWarning />
-        {/* Inline FOUC prevention per modern-web-guidance dark-mode-toggle */}
+        {/* Inline FOUC prevention + early Ctrl/Cmd+K buffer prior to React hydration */}
         <script
           suppressHydrationWarning
           dangerouslySetInnerHTML={{
-            __html: `try{var s=localStorage.getItem("sys-theme-v2")||"light";var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=s;document.documentElement.setAttribute("data-theme",s);}catch(e){}`,
+            __html: `try{var s=localStorage.getItem("sys-theme-v2")||"light";var m=document.querySelector('meta[name="color-scheme"]');if(m)m.content=s;document.documentElement.setAttribute("data-theme",s);}catch(e){}try{window.__sysPreHydrationCmd=function(e){if((e.metaKey||e.ctrlKey)&&e.key&&e.key.toLowerCase()==="k"){e.preventDefault();window.__sysPendingCmd=!window.__sysPendingCmd;}};window.addEventListener("keydown",window.__sysPreHydrationCmd);}catch(e){}`,
           }}
         />
       </head>

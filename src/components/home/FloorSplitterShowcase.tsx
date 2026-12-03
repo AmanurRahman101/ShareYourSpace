@@ -78,9 +78,10 @@ const INTERACTIVE_SUITES = [
 ];
 
 export function FloorSplitterShowcase() {
-  const { currency, locale, areaUnit } = useApp();
+  const { currency, locale, areaUnit, platformSettings } = useApp();
   const reduce = useReducedMotion();
   const [selectedId, setSelectedId] = useState(INTERACTIVE_SUITES[0].id);
+  const usdRate = platformSettings.usd_exchange_rate;
 
   const active =
     INTERACTIVE_SUITES.find((s) => s.id === selectedId) ?? INTERACTIVE_SUITES[0];
@@ -103,16 +104,16 @@ export function FloorSplitterShowcase() {
   );
 
   const fmtExact = useCallback(
-    (n: number) => formatMoney(n, currency, locale, false),
-    [currency, locale]
+    (n: number) => formatMoney(n, currency, locale, false, usdRate),
+    [currency, locale, usdRate]
   );
   const fmtCompact = useCallback(
-    (n: number) => formatMoney(n, currency, locale, true),
-    [currency, locale]
+    (n: number) => formatMoney(n, currency, locale, true, usdRate),
+    [currency, locale, usdRate]
   );
 
   return (
-    <section className="bg-[var(--bg)] py-20 lg:py-32">
+    <section className="bg-[var(--bg)] py-14 lg:py-22">
       <div className="mx-auto max-w-[1180px] px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-12 lg:gap-12">
           {/* Left Column: Editorial Headline + Suite Selector Pills */}
@@ -145,23 +146,23 @@ export function FloorSplitterShowcase() {
 
           {/* Center Column: Portrait Photo + Floating Frosted Financial Hotspots */}
           <div className="lg:col-span-4">
-            <div className="relative mx-auto aspect-[3/4.1] max-w-[360px] overflow-hidden rounded-[28px] bg-[var(--bg-card)] shadow-[var(--shadow-float)]">
-              <AnimatePresence mode="wait">
+            <div className="relative mx-auto aspect-[3/4.1] max-w-[360px] overflow-hidden rounded-[24px] bg-[var(--bg-card)] shadow-[var(--shadow-float)]">
+              <AnimatePresence mode="sync">
                 <motion.img
                   key={active.image}
                   src={active.image}
                   alt={active.building}
-                  initial={reduce ? false : { opacity: 0.35, scale: 1.03 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  exit={reduce ? undefined : { opacity: 0.2 }}
-                  transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+                  initial={reduce ? false : { opacity: 0.45 }}
+                  animate={{ opacity: 1 }}
+                  exit={reduce ? undefined : { opacity: 0 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                   className="h-full w-full object-cover"
                 />
               </AnimatePresence>
               <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/55 via-black/15 to-black/15" />
 
               {/* Top Hotspot: Area & Format */}
-              <div className="absolute left-4 top-4 rounded-full bg-white/90 px-3.5 py-1.5 text-[11.5px] font-medium text-[#111111] shadow-md backdrop-blur-md">
+              <div className="absolute left-4 top-4 rounded-full bg-white/94 px-3.5 py-1.5 text-xs font-medium text-[#111111] shadow-md backdrop-blur-md">
                 {active.building.split(",")[0]} &bull;{" "}
                 <span className="tabular font-semibold">
                   {formatArea(active.sqft, areaUnit, locale)}

@@ -94,6 +94,8 @@ export default function AdminCommandCenterPage() {
       }
       toast.success(successMsg);
       await loadOverview();
+    } catch {
+      toast.error("Network error while updating listing.");
     } finally {
       setBusyId(null);
     }
@@ -118,6 +120,8 @@ export default function AdminCommandCenterPage() {
       }
       toast.success(successMsg);
       await loadOverview();
+    } catch {
+      toast.error("Network error while updating user.");
     } finally {
       setBusyId(null);
     }
@@ -145,6 +149,8 @@ export default function AdminCommandCenterPage() {
       }
       toast.success(successMsg);
       await loadOverview();
+    } catch {
+      toast.error("Network error while updating deal escrow.");
     } finally {
       setBusyId(null);
     }
@@ -169,6 +175,8 @@ export default function AdminCommandCenterPage() {
       }
       toast.success(successMsg);
       await loadOverview();
+    } catch {
+      toast.error("Network error while updating due diligence dossier.");
     } finally {
       setBusyId(null);
     }
@@ -196,6 +204,8 @@ export default function AdminCommandCenterPage() {
       }
       toast.success(successMsg);
       await loadOverview();
+    } catch {
+      toast.error("Network error while updating partner referral.");
     } finally {
       setBusyId(null);
     }
@@ -216,6 +226,8 @@ export default function AdminCommandCenterPage() {
       }
       toast.success("Platform monetization settings saved.");
       await Promise.all([loadOverview(), refreshPublicSettings()]);
+    } catch {
+      toast.error("Network error while saving settings.");
     } finally {
       setSavingSettings(false);
     }
@@ -309,37 +321,37 @@ export default function AdminCommandCenterPage() {
         {/* Executive KPI Grid */}
         <section aria-label="Executive metrics" className="mt-7 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
-            <div className="text-[11px] text-[var(--fg-muted)]">Platform Net Fees</div>
+            <div className="text-xs text-[var(--fg-muted)]">Platform Net Fees</div>
             <div className="tabular mt-1.5 text-xl font-semibold text-[var(--emerald)]">
               {formatMoney(data.metrics.platformRevenueBdt, currency, locale, true, usdRate)}
             </div>
           </div>
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
-            <div className="text-[11px] text-[var(--fg-muted)]">Gross Volume</div>
+            <div className="text-xs text-[var(--fg-muted)]">Gross Volume</div>
             <div className="tabular mt-1.5 text-xl font-semibold text-[var(--fg)]">
               {formatMoney(data.metrics.totalGrossBdt, currency, locale, true, usdRate)}
             </div>
           </div>
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
-            <div className="text-[11px] text-[var(--fg-muted)]">Active Escrow Held</div>
+            <div className="text-xs text-[var(--fg-muted)]">Active Escrow Held</div>
             <div className="tabular mt-1.5 text-xl font-semibold text-[var(--champagne)]">
               {formatMoney(data.metrics.escrowHeldBdt, currency, locale, true, usdRate)}
             </div>
           </div>
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
-            <div className="text-[11px] text-[var(--fg-muted)]">Verified / Pending</div>
+            <div className="text-xs text-[var(--fg-muted)]">Verified / Pending</div>
             <div className="tabular mt-1.5 text-xl font-semibold text-[var(--fg)]">
               {data.metrics.verifiedSpaces} / {data.metrics.pendingAudits}
             </div>
           </div>
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
-            <div className="text-[11px] text-[var(--fg-muted)]">Users / Pending KYC</div>
+            <div className="text-xs text-[var(--fg-muted)]">Users / Pending KYC</div>
             <div className="tabular mt-1.5 text-xl font-semibold text-[var(--fg)]">
               {data.metrics.totalUsers} / {data.metrics.pendingKycUsers}
             </div>
           </div>
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-4">
-            <div className="text-[11px] text-[var(--fg-muted)]">Active / Closed Deals</div>
+            <div className="text-xs text-[var(--fg-muted)]">Active / Closed Deals</div>
             <div className="tabular mt-1.5 text-xl font-semibold text-[var(--fg)]">
               {data.metrics.activeDeals} / {data.metrics.closedDeals}
             </div>
@@ -347,7 +359,10 @@ export default function AdminCommandCenterPage() {
         </section>
 
         {/* Navigation Tabs */}
-        <nav aria-label="Admin console sections" className="mt-8 flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
+        <nav
+          aria-label="Admin console sections"
+          className="mt-8 flex flex-wrap gap-2 border-b border-[var(--border)] pb-3"
+        >
           {[
             {
               id: "audits" as const,
@@ -380,6 +395,7 @@ export default function AdminCommandCenterPage() {
               <button
                 key={item.id}
                 type="button"
+                aria-pressed={tab === item.id}
                 onClick={() => setTab(item.id)}
                 className={cn(
                   "pressable inline-flex items-center gap-2 rounded-full px-4 py-2 text-sm font-medium transition-colors",

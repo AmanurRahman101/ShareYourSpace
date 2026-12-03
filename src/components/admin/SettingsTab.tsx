@@ -209,7 +209,7 @@ export function SettingsTab({
             >
               {field.label}
             </label>
-            <p className="mt-0.5 text-[11px] text-[var(--fg-subtle)]">
+            <p className="mt-1 text-xs text-[var(--fg-muted)]">
               {field.helper}
             </p>
             <input
@@ -225,7 +225,7 @@ export function SettingsTab({
                   [field.key]: e.target.value,
                 }))
               }
-              className="field-input tabular mt-2.5 py-2 text-sm"
+              className="field-input tabular mt-2.5 !rounded-xl py-2 text-sm"
             />
           </div>
         ))}

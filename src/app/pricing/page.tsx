@@ -15,7 +15,7 @@ import {
   Vault,
 } from "@phosphor-icons/react";
 import { useApp } from "@/components/providers/AppProvider";
-import { formatMoney } from "@/modules/i18n/format";
+import { formatMoney, formatStatusLabel } from "@/modules/i18n/format";
 import {
   computeDealBrokerageEconomics,
   getLeadPackPriceBdt,
@@ -96,7 +96,7 @@ export default function PricingPage() {
           </div>
           {user && (
             <div className="shrink-0 rounded-[24px] border border-[var(--border-strong)] bg-[var(--bg-card)] px-5 py-4">
-              <div className="text-[11px] font-medium uppercase tracking-wide text-[var(--fg-subtle)]">
+              <div className="text-xs font-medium uppercase tracking-wide text-[var(--fg-muted)]">
                 Your Active Balance
               </div>
               <div className="mt-1 flex items-center gap-3">
@@ -104,15 +104,36 @@ export default function PricingPage() {
                   {user.leadCredits} Credits
                 </span>
                 <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-medium text-[var(--fg)]">
-                  {user.subscriptionTier.replace(/_/g, " ")}
+                  {formatStatusLabel(user.subscriptionTier)}
                 </span>
               </div>
             </div>
           )}
         </div>
 
+        {/* Quick-Jump Section Bar */}
+        <nav
+          aria-label="Pricing sections"
+          className="mt-8 flex flex-wrap items-center gap-2 border-b border-[var(--border)] pb-4"
+        >
+          {[
+            { href: "#lead-packs", label: "Lead Credit Packs" },
+            { href: "#calculator", label: "Brokerage & Flex Calculator" },
+            { href: "#desk-plans", label: "Desk Plans" },
+            { href: "#on-demand-matrix", label: "On-Demand & Escrow Matrix" },
+          ].map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              className="pressable rounded-full bg-[var(--bg-subtle)] px-3.5 py-1.5 text-xs font-medium text-[var(--fg-muted)] hover:text-[var(--fg)]"
+            >
+              {item.label}
+            </a>
+          ))}
+        </nav>
+
         {/* Section 1: Pay-As-You-Go Verified Lead Credit Packs (bKash / Nagad) */}
-        <section id="lead-packs" className="mt-12">
+        <section id="lead-packs" className="mt-10">
           <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <h2 className="flex items-center gap-2 text-2xl font-medium tracking-[-0.025em] text-[var(--fg)]">
@@ -141,9 +162,9 @@ export default function PricingPage() {
                 <div
                   key={pack.id}
                   className={cn(
-                    "flex flex-col rounded-[28px] border p-6",
+                    "flex flex-col rounded-[24px] border p-6",
                     featured
-                      ? "border-2 border-[var(--emerald)] bg-[var(--bg-elevated)] shadow-[var(--shadow-card)]"
+                      ? "border-[var(--emerald)]/50 bg-[var(--bg-elevated)] shadow-[var(--shadow-card)]"
                       : "border-[var(--border)] bg-[var(--bg-card)]"
                   )}
                 >
@@ -151,7 +172,7 @@ export default function PricingPage() {
                     <span className="text-xs font-semibold text-[var(--emerald)]">
                       {pack.badge}
                     </span>
-                    <span className="rounded-full bg-[var(--emerald-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--emerald)]">
+                    <span className="rounded-full bg-[var(--emerald-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--emerald)]">
                       {pack.discountLabel}
                     </span>
                   </div>
@@ -186,7 +207,7 @@ export default function PricingPage() {
         </section>
 
         {/* Section 2: Interactive Bangladesh Deal & Revenue Calculator */}
-        <section className="mt-14 rounded-[28px] border border-[var(--border-strong)] bg-[var(--bg-card)] p-6 sm:p-8">
+        <section id="calculator" className="mt-14 rounded-[24px] border border-[var(--border-strong)] bg-[var(--bg-card)] p-6 sm:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[var(--border)] pb-5">
             <div>
               <h2 className="flex items-center gap-2 text-2xl font-medium tracking-[-0.025em] text-[var(--fg)]">
@@ -206,6 +227,7 @@ export default function PricingPage() {
                 <button
                   key={m.id}
                   type="button"
+                  aria-pressed={calcMode === m.id}
                   onClick={() => {
                     setCalcMode(m.id);
                     if (m.id === "BUY") setCalcRateBdt(18500);
@@ -267,7 +289,7 @@ export default function PricingPage() {
                 />
               </div>
 
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4 text-xs text-[var(--fg-muted)]">
+              <div className="rounded-2xl bg-[var(--bg-elevated)] p-4 text-xs text-[var(--fg-muted)]">
                 <div className="font-semibold text-[var(--fg)]">{calcEconomics.feeBasisLabel}</div>
                 <p className="mt-1 leading-relaxed">
                   {calcMode === "MANAGED_FLEX"
@@ -278,14 +300,14 @@ export default function PricingPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2 lg:col-span-7">
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+              <div className="rounded-2xl bg-[var(--bg-elevated)] p-4">
                 <div className="text-xs text-[var(--fg-muted)]">
                   {calcMode === "BUY" ? "Total Commercial Sale Value" : "Gross Monthly Floor Rent"}
                 </div>
                 <div className="tabular mt-1.5 text-2xl font-semibold text-[var(--fg)]">
                   {formatMoney(calcEconomics.grossDealBaseBdt, currency, locale, true, usdRate)}
                 </div>
-                <div className="mt-1 text-[11px] text-[var(--fg-subtle)]">
+                <div className="mt-1 text-xs text-[var(--fg-subtle)]">
                   {calcMode === "MANAGED_FLEX"
                     ? `Landlord net (82%): ${formatMoney(
                         Math.round(
@@ -300,8 +322,8 @@ export default function PricingPage() {
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-[var(--emerald)]/35 bg-[var(--emerald-soft)] p-4">
-                <div className="text-xs text-[var(--emerald)]">
+              <div className="rounded-2xl bg-[var(--emerald-soft)] p-4">
+                <div className="text-xs font-medium text-[var(--emerald)]">
                   {calcEconomics.isRecurringMonthly
                     ? `Monthly ShareYourSpace Fee (${platformSettings.managed_flex_share_pct}%)`
                     : "Net Success Commission (Excl. VAT)"}
@@ -310,24 +332,24 @@ export default function PricingPage() {
                   {formatMoney(calcEconomics.brokerageFeeBdt, currency, locale, false, usdRate)}
                   {calcEconomics.isRecurringMonthly ? "/mo" : ""}
                 </div>
-                <div className="tabular mt-1 text-[11px] text-[var(--fg-muted)]">
+                <div className="tabular mt-1 text-xs text-[var(--fg-muted)]">
                   + 15% Mushak-6.3 VAT: {formatMoney(calcEconomics.vatAmountBdt, currency, locale, false, usdRate)}
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+              <div className="rounded-2xl bg-[var(--bg-elevated)] p-4">
                 <div className="text-xs text-[var(--fg-muted)]">
                   Total Corporate Invoice (Incl. VAT)
                 </div>
                 <div className="tabular mt-1.5 text-xl font-semibold text-[var(--fg)]">
                   {formatMoney(calcEconomics.totalPayableWithVatBdt, currency, locale, false, usdRate)}
                 </div>
-                <div className="mt-1 text-[11px] text-[var(--fg-subtle)]">
+                <div className="mt-1 text-xs text-[var(--fg-subtle)]">
                   Payable only upon signed handover / RTGS
                 </div>
               </div>
 
-              <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-4">
+              <div className="rounded-2xl bg-[var(--bg-elevated)] p-4">
                 <div className="flex items-center gap-1.5 text-xs text-[var(--fg-muted)]">
                   <PaintBrushBroad size={14} className="text-[var(--champagne)]" />
                   Est. Fit-Out Partner Ecosystem ({platformSettings.partner_referral_fee_pct}%)
@@ -335,7 +357,7 @@ export default function PricingPage() {
                 <div className="tabular mt-1.5 text-xl font-semibold text-[var(--champagne)]">
                   {formatMoney(calcEconomics.estimatedPartnerReferralBdt, currency, locale, false, usdRate)}
                 </div>
-                <div className="tabular mt-1 text-[11px] text-[var(--fg-subtle)]">
+                <div className="tabular mt-1 text-xs text-[var(--fg-subtle)]">
                   On ~{formatMoney(calcEconomics.estimatedFitoutBudgetBdt, currency, locale, true, usdRate)} turnkey interior budget
                 </div>
               </div>
@@ -344,7 +366,7 @@ export default function PricingPage() {
         </section>
 
         {/* Section 3: Subscription Tiers (Enforced Quotas + Included Lead Credits) */}
-        <section className="mt-14">
+        <section id="desk-plans" className="mt-14">
           <h2 className="text-2xl font-medium tracking-[-0.025em] text-[var(--fg)]">
             Brokerage Desk &amp; Institutional Portfolio Plans
           </h2>
@@ -471,13 +493,16 @@ export default function PricingPage() {
           </div>
         </section>
 
-        {/* Section 4: Transactional & Value-Add Monetization Matrix */}
-        <section className="mt-14 rounded-3xl border border-[var(--border)] bg-[var(--bg-card)] p-7 sm:p-10">
-          <h2 className="text-2xl font-bold text-[var(--fg)]">
+        {/* Section 4: Transactional & Value-Add Monetization Matrix (flattened card hierarchy) */}
+        <section id="on-demand-matrix" className="mt-14">
+          <h2 className="text-2xl font-medium tracking-[-0.025em] text-[var(--fg)]">
             On-Demand Boosts, Buyer Legal Due Diligence &amp; Settlement Economics
           </h2>
-          <div className="mt-8 grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-5">
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+          <p className="mt-1 text-sm text-[var(--fg-muted)]">
+            Transparent transactional pricing synchronized directly with platform operations.
+          </p>
+          <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
               <Sparkle size={22} weight="duotone" className="text-[var(--champagne)]" />
               <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Corridor Boosts</h3>
               <div className="tabular mt-1 text-base font-semibold text-[var(--emerald)]">
@@ -488,7 +513,7 @@ export default function PricingPage() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
               <ShieldCheck size={22} weight="duotone" className="text-[var(--emerald)]" />
               <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Buyer Due Diligence</h3>
               <div className="tabular mt-1 text-base font-semibold text-[var(--emerald)]">
@@ -499,7 +524,7 @@ export default function PricingPage() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
               <ShieldCheck size={22} weight="duotone" className="text-[var(--champagne)]" />
               <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Landlord Audit</h3>
               <div className="tabular mt-1 text-base font-semibold text-[var(--emerald)]">
@@ -510,7 +535,7 @@ export default function PricingPage() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5">
               <Vault size={22} weight="duotone" className="text-[var(--emerald)]" />
               <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Bank Escrow Rail</h3>
               <div className="tabular mt-1 text-base font-semibold text-[var(--emerald)]">
@@ -521,14 +546,14 @@ export default function PricingPage() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-elevated)] p-5">
+            <div className="rounded-2xl border border-[var(--border)] bg-[var(--bg-card)] p-5 sm:col-span-2 lg:col-span-2">
               <Buildings size={22} weight="duotone" className="text-[var(--champagne)]" />
               <h3 className="mt-3 text-base font-medium text-[var(--fg)]">Flex &amp; Shared Ops</h3>
               <div className="tabular mt-1 text-base font-semibold text-[var(--emerald)]">
-                {platformSettings.flex_booking_fee_pct}% / {platformSettings.managed_flex_share_pct}%
+                {platformSettings.flex_booking_fee_pct}% booking fee / {platformSettings.managed_flex_share_pct}% managed floorplate share
               </div>
               <p className="mt-2 text-xs leading-relaxed text-[var(--fg-muted)]">
-                {platformSettings.flex_booking_fee_pct}% instant booking fee or {platformSettings.managed_flex_share_pct}% managed floorplate monthly revenue share.
+                Instant turnkey desk booking commission ({platformSettings.flex_booking_fee_pct}%) or full-floor subdivision &amp; billing management ({platformSettings.managed_flex_share_pct}% recurring share).
               </p>
             </div>
           </div>

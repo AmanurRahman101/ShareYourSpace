@@ -94,27 +94,126 @@ export function formatArea(
   return locale === "bn" ? `${toBanglaDigits(num)} বর্গফুট` : `${num} sqft`;
 }
 
+const STATUS_LABELS: Record<string, string> = {
+  UNSUBMITTED: "Not Submitted",
+  PENDING: "Pending",
+  PENDING_AUDIT: "Pending Audit",
+  VERIFIED: "Verified",
+  REJECTED: "Rejected",
+  ACTIVE: "Active",
+  SUSPENDED: "Suspended",
+  UNDER_OFFER: "Under Offer",
+  LEASED: "Leased",
+  SOLD: "Sold",
+  ARCHIVED: "Archived",
+  INQUIRY: "Inquiry",
+  VIEWING_SCHEDULED: "Viewing Scheduled",
+  NDA_SIGNED: "NDA Signed",
+  LOI_SUBMITTED: "LOI Submitted",
+  COUNTERED: "Countered",
+  ACCEPTED: "Accepted",
+  ESCROW_FUNDED: "Escrow Funded",
+  CLOSED_WON: "Closed Won",
+  CANCELLED: "Cancelled",
+  RELEASED: "Released",
+  REFUNDED: "Refunded",
+  HELD: "Held",
+  NONE: "None",
+  ORDERED: "Ordered",
+  IN_REVIEW: "In Review",
+  DELIVERED: "Delivered",
+  NEW: "New",
+  QUALIFIED: "Qualified",
+  CONTRACTED: "Contracted",
+  COMMISSION_PAID: "Commission Paid",
+  INVOICED: "Invoiced",
+  COLLECTED: "Collected",
+  STANDARD: "Standard",
+  FEATURED: "Featured",
+  SIGNATURE: "Signature",
+  GROWTH_BROKER: "Growth Broker",
+  DEVELOPER_PRO: "Developer Pro",
+  FREE: "Starter",
+};
+
+const PAYMENT_METHOD_LABELS: Record<string, string> = {
+  BKASH: "bKash",
+  NAGAD: "Nagad",
+  SSLCOMMERZ_CARD: "SSLCommerz Card",
+  BANK_RTGS: "Bank RTGS",
+};
+
+const PAYMENT_TYPE_LABELS: Record<string, string> = {
+  LEAD_CREDIT_PACK: "Lead Credit Pack",
+  DUE_DILIGENCE_REPORT: "Legal Due Diligence",
+  BROKERAGE_COMMISSION: "Brokerage Commission",
+  ESCROW_TOKEN: "Escrow Token",
+  LISTING_BOOST: "Listing Boost",
+  VERIFICATION_AUDIT: "Compliance Audit",
+  SUBSCRIPTION: "Desk Subscription",
+  FLEX_BOOKING: "Flex Booking",
+};
+
+export function formatStatusLabel(raw?: string | null): string {
+  if (!raw) return "";
+  return STATUS_LABELS[raw] ?? raw.replace(/_/g, " ");
+}
+
+export function formatPaymentMethod(raw?: string | null): string {
+  if (!raw) return "";
+  return PAYMENT_METHOD_LABELS[raw] ?? raw.replace(/_/g, " ");
+}
+
+export function formatPaymentType(raw?: string | null): string {
+  if (!raw) return "";
+  return PAYMENT_TYPE_LABELS[raw] ?? raw.replace(/_/g, " ");
+}
+
+export function getAvatarTextColor(bgHex?: string | null): "#ffffff" | "#111111" {
+  if (!bgHex || !bgHex.startsWith("#")) return "#ffffff";
+  const clean = bgHex.slice(1);
+  const full =
+    clean.length === 3
+      ? clean
+          .split("")
+          .map((c) => c + c)
+          .join("")
+      : clean.slice(0, 6);
+  if (full.length !== 6) return "#ffffff";
+  const r = parseInt(full.slice(0, 2), 16) / 255;
+  const g = parseInt(full.slice(2, 4), 16) / 255;
+  const b = parseInt(full.slice(4, 6), 16) / 255;
+  const lin = (c: number) =>
+    c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  const L = 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+  return L > 0.179 ? "#111111" : "#ffffff";
+}
+
 export const DICT = {
   en: {
     brand: "ShareYourSpace",
     nav: {
       explore: "Explore",
       map: "3D Map",
-      share: "Flex & Share",
+      share: "Flex",
       pricing: "Pricing",
-      how: "Verification",
+      how: "Verify",
       dashboard: "Dashboard",
       admin: "Admin",
       listSpace: "List Space",
       signIn: "Sign in",
+      searchPlaceholder: "Search corridors or MRT...",
     },
     hero: {
       headline: "Commercial spaces across Bangladesh, verified to close.",
       subtext:
         "Discover, share, lease, or acquire RAJUK-verified offices, flagship retail, and LEED warehouses with live 3D mapping and escrow deal rooms.",
       searchPlaceholder: "Gulshan, Banani, Motijheel, Gazipur...",
-      searchCta: "Search Spaces",
-      secondaryCta: "Open 3D Map",
+      searchCta: "Explore spaces",
+      secondaryCta: "List your space",
+    },
+    footer: {
+      copyright: "Dhaka, Chattogram, Gazipur & Sylhet.",
     },
     tx: {
       ALL: "All Deals",
@@ -145,21 +244,25 @@ export const DICT = {
     nav: {
       explore: "স্পেস খুঁজুন",
       map: "থ্রিডি ম্যাপ",
-      share: "শেয়ার্ড ও ফ্লেক্স",
+      share: "ফ্লেক্স",
       pricing: "প্যাকেজ",
-      how: "ভেরিফিকেশন",
+      how: "যাচাইকরণ",
       dashboard: "ড্যাশবোর্ড",
       admin: "অ্যাডমিন",
       listSpace: "স্পেস পোস্ট করুন",
       signIn: "লগইন",
+      searchPlaceholder: "করিডোর বা মেট্রো খুঁজুন...",
     },
     hero: {
       headline: "বাংলাদেশের যাচাইকৃত কমার্শিয়াল স্পেস, স্বচ্ছ লেনদেন।",
       subtext:
         "রাজউক অনুমোদিত অফিস, ফ্ল্যাগশিপ শোরুম, লিড ওয়্যারহাউস এবং শেয়ার্ড ফ্লোর খুঁজুন, তুলনা করুন ও এসক্রো ডিল রুমে নিরাপদে চূড়ান্ত করুন।",
       searchPlaceholder: "গুলশান, বনানী, মতিঝিল, গাজীপুর...",
-      searchCta: "স্পেস খুঁজুন",
-      secondaryCta: "থ্রিডি ম্যাপ দেখুন",
+      searchCta: "স্পেস দেখুন",
+      secondaryCta: "স্পেস তালিকাভুক্ত করুন",
+    },
+    footer: {
+      copyright: "বাংলাদেশ লিমিটেড · ঢাকা, চট্টগ্রাম, গাজীপুর ও সিলেট।",
     },
     tx: {
       ALL: "সব ধরন",

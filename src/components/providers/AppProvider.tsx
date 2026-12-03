@@ -156,9 +156,11 @@ export function AppProvider({
 
   const applyTheme = useCallback((next: "dark" | "light") => {
     setThemeState(next);
-    const meta = document.querySelector('meta[name="color-scheme"]');
-    if (meta) meta.setAttribute("content", next);
+    document.querySelectorAll('meta[name="color-scheme"]').forEach((meta) => {
+      meta.setAttribute("content", next);
+    });
     document.documentElement.setAttribute("data-theme", next);
+    document.documentElement.style.colorScheme = next;
     try {
       localStorage.setItem("sys-theme-v2", next);
     } catch {
@@ -217,10 +219,15 @@ export function AppProvider({
       const storedLocale = localStorage.getItem("sys_locale");
       if (storedLocale === "en" || storedLocale === "bn") {
         setLocaleState(storedLocale);
+        document.documentElement.lang = storedLocale;
       }
       const storedCurrency = localStorage.getItem("sys_currency");
       if (storedCurrency === "BDT" || storedCurrency === "USD") {
         setCurrencyState(storedCurrency);
+      }
+      const storedAreaUnit = localStorage.getItem("sys_area_unit");
+      if (storedAreaUnit === "SQFT" || storedAreaUnit === "KATHA") {
+        setAreaUnitState(storedAreaUnit);
       }
       const storedCompare = localStorage.getItem("sys_compare");
       if (storedCompare) setCompareIds(JSON.parse(storedCompare));
@@ -242,6 +249,18 @@ export function AppProvider({
         setCommandOpen((prev) => !prev);
       }
     };
+    const w = window as Window & {
+      __sysPreHydrationCmd?: (e: KeyboardEvent) => void;
+      __sysPendingCmd?: boolean;
+    };
+    if (w.__sysPreHydrationCmd) {
+      window.removeEventListener("keydown", w.__sysPreHydrationCmd);
+      delete w.__sysPreHydrationCmd;
+    }
+    if (w.__sysPendingCmd) {
+      w.__sysPendingCmd = false;
+      setCommandOpen(true);
+    }
     window.addEventListener("storage", onStorage);
     window.addEventListener("keydown", onKeyDown);
     return () => {
@@ -252,6 +271,7 @@ export function AppProvider({
 
   const setLocale = useCallback((l: Locale) => {
     setLocaleState(l);
+    document.documentElement.lang = l;
     try {
       localStorage.setItem("sys_locale", l);
     } catch {}
@@ -266,6 +286,9 @@ export function AppProvider({
 
   const setAreaUnit = useCallback((u: AreaUnit) => {
     setAreaUnitState(u);
+    try {
+      localStorage.setItem("sys_area_unit", u);
+    } catch {}
   }, []);
 
   const openAuthModal = useCallback((intent?: AuthModalIntent) => {

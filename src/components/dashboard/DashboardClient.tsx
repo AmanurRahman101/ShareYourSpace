@@ -20,7 +20,13 @@ import {
 import { toast } from "sonner";
 import { useApp } from "@/components/providers/AppProvider";
 import type { PublicUser } from "@/modules/auth/session";
-import { formatMoney, formatPriceWithUnit } from "@/modules/i18n/format";
+import {
+  formatMoney,
+  formatPaymentMethod,
+  formatPaymentType,
+  formatPriceWithUnit,
+  formatStatusLabel,
+} from "@/modules/i18n/format";
 import { cn, formatShortDate } from "@/lib/utils";
 import type { SpaceCardItem } from "@/components/spaces/SpaceCard";
 
@@ -106,6 +112,7 @@ export function DashboardClient({
   } = useApp();
 
   const user = ctxUser ?? initialUser;
+  const usdRate = platformSettings.usd_exchange_rate;
   const userSelectedTabRef = useRef(false);
 
   const [tab, setTab] = useState<DashboardTab>(() => {
@@ -202,7 +209,7 @@ export function DashboardClient({
         toast.error(data.error || "Unable to update space status.");
         return;
       }
-      toast.success(`Space status updated to ${status.replace("_", " ")}.`);
+      toast.success(`Space status updated to ${formatStatusLabel(status)}.`);
       await loadAll();
     } catch {
       toast.error("Network error while updating listing status.");
@@ -220,7 +227,7 @@ export function DashboardClient({
   );
 
   const kpiCards = useMemo(() => {
-    const settledStr = formatMoney(totalPaymentsBdt, currency, locale, true);
+    const settledStr = formatMoney(totalPaymentsBdt, currency, locale, true, usdRate);
     if (user.role === "SELLER") {
       return [
         {
@@ -259,7 +266,7 @@ export function DashboardClient({
         },
         {
           label: "Brokerage Plan",
-          value: user.subscriptionTier.replace(/_/g, " "),
+          value: formatStatusLabel(user.subscriptionTier),
           tone: "text-[var(--fg)]",
           compact: true,
         },
@@ -312,7 +319,7 @@ export function DashboardClient({
       },
       {
         label: "Account KYC Status",
-        value: user.kycStatus || "UNSUBMITTED",
+        value: formatStatusLabel(user.kycStatus || "UNSUBMITTED"),
         tone:
           user.kycStatus === "VERIFIED"
             ? "text-[var(--emerald)]"
@@ -329,6 +336,7 @@ export function DashboardClient({
     totalPaymentsBdt,
     currency,
     locale,
+    usdRate,
   ]);
 
   const orderedTabs = useMemo(() => {
@@ -583,13 +591,19 @@ export function DashboardClient({
         </div>
 
         {/* Navigation Tabs */}
-        <div className="mt-8 flex flex-wrap gap-2 border-b border-[var(--border)] pb-3">
+        <div
+          role="tablist"
+          aria-label="Dashboard sections"
+          className="mt-8 flex flex-wrap gap-2 border-b border-[var(--border)] pb-3"
+        >
           {orderedTabs.map((item) => {
             const Icon = item.icon;
             return (
               <button
                 key={item.id}
                 type="button"
+                role="tab"
+                aria-selected={tab === item.id}
                 onClick={() => {
                   userSelectedTabRef.current = true;
                   setTab(item.id);
@@ -646,8 +660,8 @@ export function DashboardClient({
                           <span className="tabular text-xs font-bold text-[var(--emerald)]">
                             {d.dealCode}
                           </span>
-                          <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--fg)]">
-                            {d.stage.replace(/_/g, " ")}
+                          <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--fg)]">
+                            {formatStatusLabel(d.stage)}
                           </span>
                         </div>
                         <div className="mt-1 truncate text-base font-semibold text-[var(--fg)]">
@@ -662,9 +676,9 @@ export function DashboardClient({
                     <div className="flex items-center gap-4">
                       <div className="text-right">
                         <div className="tabular text-sm font-bold text-[var(--fg)]">
-                          {formatMoney(d.offeredPriceBdt, currency, locale, true)}
+                          {formatMoney(d.offeredPriceBdt, currency, locale, true, usdRate)}
                         </div>
-                        <div className="tabular text-[11px] text-[var(--fg-subtle)]">
+                        <div className="tabular text-xs text-[var(--fg-subtle)]">
                           Updated {formatShortDate(d.updatedAt)}
                         </div>
                       </div>
@@ -716,14 +730,15 @@ export function DashboardClient({
                               sp.priceAmountBdt,
                               sp.priceUnit,
                               currency,
-                              locale
+                              locale,
+                              usdRate
                             )}
                           </span>
-                          <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-[11px] font-semibold">
-                            {sp.boostTier}
+                          <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-semibold">
+                            {formatStatusLabel(sp.boostTier)}
                           </span>
-                          <span className="rounded-full bg-[var(--emerald-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--emerald)]">
-                            {sp.verificationStatus}
+                          <span className="rounded-full bg-[var(--emerald-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--emerald)]">
+                            {formatStatusLabel(sp.verificationStatus)}
                           </span>
                         </div>
                       </div>
@@ -814,7 +829,8 @@ export function DashboardClient({
                         sp.priceAmountBdt,
                         sp.priceUnit,
                         currency,
-                        locale
+                        locale,
+                        usdRate
                       )}
                     </div>
                   </div>
@@ -846,16 +862,16 @@ export function DashboardClient({
                         {p.referenceCode}
                       </td>
                       <td className="p-4 text-xs font-semibold text-[var(--fg)]">
-                        {p.paymentType.replace(/_/g, " ")}
+                        {formatPaymentType(p.paymentType)}
                       </td>
                       <td className="p-4 text-xs text-[var(--fg-muted)]">
-                        {p.method}
+                        {formatPaymentMethod(p.method)}
                       </td>
                       <td className="p-4 text-xs text-[var(--fg-muted)]">
                         {p.description}
                       </td>
                       <td className="tabular p-4 text-right font-bold text-[var(--fg)]">
-                        {formatMoney(p.amountBdt, currency, locale, false)}
+                        {formatMoney(p.amountBdt, currency, locale, false, usdRate)}
                       </td>
                     </tr>
                   ))}
@@ -891,8 +907,8 @@ export function DashboardClient({
                             >
                               {d.spaceTitle}
                             </Link>
-                            <span className="rounded-full bg-[var(--emerald-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--emerald)]">
-                              {d.status}
+                            <span className="rounded-full bg-[var(--emerald-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--emerald)]">
+                              {formatStatusLabel(d.status)}
                             </span>
                           </div>
                           {d.reportSummary && (
@@ -915,14 +931,14 @@ export function DashboardClient({
                         >
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-semibold text-[var(--fg)]">
-                              {r.serviceType.replace(/_/g, " ")}
+                              {formatStatusLabel(r.serviceType)}
                             </span>
-                            <span className="rounded-full bg-[var(--bg-subtle)] px-2 py-0.5 text-[10px] font-semibold text-[var(--fg)]">
-                              {r.status}
+                            <span className="rounded-full bg-[var(--bg-subtle)] px-2.5 py-0.5 text-xs font-semibold text-[var(--fg)]">
+                              {formatStatusLabel(r.status)}
                             </span>
                           </div>
                           <div className="tabular mt-1 text-[var(--fg-muted)]">
-                            Est. Budget: {formatMoney(r.estimatedBudgetBdt, currency, locale, true)}
+                            Est. Budget: {formatMoney(r.estimatedBudgetBdt, currency, locale, true, usdRate)}
                           </div>
                           {r.notes && (
                             <p className="mt-0.5 text-[var(--fg-subtle)]">{r.notes}</p>

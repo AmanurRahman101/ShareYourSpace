@@ -15,6 +15,8 @@ import {
   SlidersHorizontal,
   ArrowCounterClockwise,
   WarningCircle,
+  CaretDown,
+  X,
 } from "@phosphor-icons/react";
 import { SpaceCard, type SpaceCardItem } from "@/components/spaces/SpaceCard";
 import { useApp } from "@/components/providers/AppProvider";
@@ -55,6 +57,7 @@ function ExploreContent() {
   const [minKva, setMinKva] = useState(Number(searchParams.get("minKva") || 0) || 0);
   const [sort, setSort] = useState(searchParams.get("sort") || "featured");
   const [viewMode, setViewMode] = useState<"split" | "grid" | "map">("split");
+  const [mobileFiltersOpen, setMobileFiltersOpen] = useState(false);
 
   const [hydrated, setHydrated] = useState(false);
   const [spaces, setSpaces] = useState<SpaceCardItem[]>([]);
@@ -145,20 +148,31 @@ function ExploreContent() {
     setSort("featured");
   }
 
+  const activeFilterCount =
+    (tx !== "ALL" ? 1 : 0) +
+    (category !== "ALL" ? 1 : 0) +
+    (city !== "ALL" ? 1 : 0) +
+    (zone.trim() ? 1 : 0) +
+    (verifiedOnly ? 1 : 0) +
+    (fireOnly ? 1 : 0) +
+    (nearMrt ? 1 : 0) +
+    (minKva > 0 ? 1 : 0);
+
   return (
     <div className="flex min-h-[calc(100dvh-68px)] flex-col bg-[var(--bg)]">
       {/* Sticky Minimalist Gallery Filter Bar */}
-      <div className="sticky top-[68px] z-30 border-b border-[var(--border)] bg-[color-mix(in_srgb,var(--bg)_92%,transparent)] backdrop-blur-xl">
-        <div className="mx-auto max-w-[1440px] space-y-3 px-4 py-3.5 sm:px-6 lg:px-8">
+      <div className="sticky top-[68px] z-30 border-b border-[var(--border)] bg-[var(--bg)]/95 sm:backdrop-blur-xl">
+        <div className="mx-auto max-w-[1440px] space-y-2.5 px-4 py-3 sm:px-6 lg:px-8">
           <div className="flex flex-wrap items-center gap-2">
             {/* Search Pill */}
-            <div className="relative min-w-[220px] flex-1">
+            <div className="relative min-w-[200px] flex-1">
               <MagnifyingGlass
                 size={15}
                 className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]"
               />
               <input
                 type="search"
+                aria-label="Search commercial spaces"
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 placeholder="Search Gulshan, Motijheel MRT, Gazipur warehouse..."
@@ -166,83 +180,24 @@ function ExploreContent() {
               />
             </div>
 
-            <select
-              aria-label="Transaction mode"
-              disabled={!hydrated}
-              value={tx}
-              onChange={(e) => setTx(e.target.value)}
-              className="h-10 rounded-full border border-transparent bg-[var(--bg-subtle)] px-4 text-xs font-medium leading-normal text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
+            {/* Mobile Filter Drawer Trigger & List/Map Toggle */}
+            <button
+              type="button"
+              aria-expanded={mobileFiltersOpen}
+              onClick={() => setMobileFiltersOpen((v) => !v)}
+              className="pressable inline-flex h-10 items-center gap-1.5 rounded-full bg-[var(--bg-subtle)] px-3.5 text-xs font-medium text-[var(--fg)] md:hidden"
             >
-              {TX_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {t.tx[opt]}
-                </option>
-              ))}
-            </select>
+              <SlidersHorizontal size={14} />
+              <span>Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}</span>
+            </button>
 
-            <select
-              aria-label="Space category"
-              disabled={!hydrated}
-              value={category}
-              onChange={(e) => setCategory(e.target.value)}
-              className="h-10 rounded-full border border-transparent bg-[var(--bg-subtle)] px-4 text-xs font-medium leading-normal text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
-            >
-              {CAT_OPTIONS.map((opt) => (
-                <option key={opt} value={opt}>
-                  {t.cat[opt]}
-                </option>
-              ))}
-            </select>
-
-            <select
-              aria-label="City"
-              disabled={!hydrated}
-              value={city}
-              onChange={(e) => setCity(e.target.value)}
-              className="h-10 rounded-full border border-transparent bg-[var(--bg-subtle)] px-4 text-xs font-medium leading-normal text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
-            >
-              {CITY_OPTIONS.map((c) => (
-                <option key={c} value={c}>
-                  {c === "ALL" ? "All Cities" : c}
-                </option>
-              ))}
-            </select>
-
-            {/* Area Unit Switch */}
-            <div className="flex h-10 items-center rounded-full bg-[var(--bg-subtle)] p-1">
-              <button
-                type="button"
-                onClick={() => setAreaUnit("SQFT")}
-                className={cn(
-                  "pressable rounded-full px-3 py-1 text-xs font-medium",
-                  areaUnit === "SQFT"
-                    ? "bg-[var(--cta)] text-[var(--cta-fg)]"
-                    : "text-[var(--fg-muted)]"
-                )}
-              >
-                Sqft
-              </button>
-              <button
-                type="button"
-                onClick={() => setAreaUnit("KATHA")}
-                className={cn(
-                  "pressable rounded-full px-3 py-1 text-xs font-medium",
-                  areaUnit === "KATHA"
-                    ? "bg-[var(--cta)] text-[var(--cta-fg)]"
-                    : "text-[var(--fg-muted)]"
-                )}
-              >
-                Katha
-              </button>
-            </div>
-
-            {/* Mobile List / Map Toggle */}
             <div className="flex h-10 items-center rounded-full bg-[var(--bg-subtle)] p-1 lg:hidden">
               <button
                 type="button"
+                aria-pressed={viewMode !== "map"}
                 onClick={() => setViewMode("split")}
                 className={cn(
-                  "pressable rounded-full px-3 py-1 text-xs font-medium",
+                  "pressable rounded-full px-3 py-1.5 text-xs font-medium",
                   viewMode !== "map"
                     ? "bg-[var(--cta)] text-[var(--cta-fg)]"
                     : "text-[var(--fg-muted)]"
@@ -252,9 +207,10 @@ function ExploreContent() {
               </button>
               <button
                 type="button"
+                aria-pressed={viewMode === "map"}
                 onClick={() => setViewMode("map")}
                 className={cn(
-                  "pressable rounded-full px-3 py-1 text-xs font-medium",
+                  "pressable rounded-full px-3 py-1.5 text-xs font-medium",
                   viewMode === "map"
                     ? "bg-[var(--cta)] text-[var(--cta-fg)]"
                     : "text-[var(--fg-muted)]"
@@ -264,10 +220,112 @@ function ExploreContent() {
               </button>
             </div>
 
-            {/* View Mode Switcher */}
+            {/* Optically Centered Primary Selects (Always visible md+, collapsible on mobile) */}
+            <div
+              className={cn(
+                "w-full flex-wrap items-center gap-2 md:flex md:w-auto",
+                mobileFiltersOpen ? "flex" : "hidden"
+              )}
+            >
+              <div className="relative inline-flex items-center">
+                <select
+                  aria-label="Transaction mode"
+                  disabled={!hydrated}
+                  value={tx}
+                  onChange={(e) => setTx(e.target.value)}
+                  className="h-10 appearance-none rounded-full border border-transparent bg-[var(--bg-subtle)] pl-4 pr-8 text-[13px] font-medium leading-none text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
+                >
+                  {TX_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {t.tx[opt]}
+                    </option>
+                  ))}
+                </select>
+                <CaretDown
+                  size={12}
+                  weight="bold"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]"
+                />
+              </div>
+
+              <div className="relative inline-flex items-center">
+                <select
+                  aria-label="Space category"
+                  disabled={!hydrated}
+                  value={category}
+                  onChange={(e) => setCategory(e.target.value)}
+                  className="h-10 appearance-none rounded-full border border-transparent bg-[var(--bg-subtle)] pl-4 pr-8 text-[13px] font-medium leading-none text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
+                >
+                  {CAT_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {t.cat[opt]}
+                    </option>
+                  ))}
+                </select>
+                <CaretDown
+                  size={12}
+                  weight="bold"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]"
+                />
+              </div>
+
+              <div className="relative inline-flex items-center">
+                <select
+                  aria-label="City"
+                  disabled={!hydrated}
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  className="h-10 appearance-none rounded-full border border-transparent bg-[var(--bg-subtle)] pl-4 pr-8 text-[13px] font-medium leading-none text-[var(--fg)] focus:border-[var(--fg)] focus:outline-none"
+                >
+                  {CITY_OPTIONS.map((c) => (
+                    <option key={c} value={c}>
+                      {c === "ALL" ? "All Cities" : c}
+                    </option>
+                  ))}
+                </select>
+                <CaretDown
+                  size={12}
+                  weight="bold"
+                  className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]"
+                />
+              </div>
+
+              {/* Area Unit Switch */}
+              <div className="flex h-10 items-center rounded-full bg-[var(--bg-subtle)] p-1">
+                <button
+                  type="button"
+                  aria-pressed={areaUnit === "SQFT"}
+                  onClick={() => setAreaUnit("SQFT")}
+                  className={cn(
+                    "pressable rounded-full px-3 py-1 text-xs font-medium",
+                    areaUnit === "SQFT"
+                      ? "bg-[var(--cta)] text-[var(--cta-fg)]"
+                      : "text-[var(--fg-muted)]"
+                  )}
+                >
+                  Sqft
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={areaUnit === "KATHA"}
+                  onClick={() => setAreaUnit("KATHA")}
+                  className={cn(
+                    "pressable rounded-full px-3 py-1 text-xs font-medium",
+                    areaUnit === "KATHA"
+                      ? "bg-[var(--cta)] text-[var(--cta-fg)]"
+                      : "text-[var(--fg-muted)]"
+                  )}
+                >
+                  Katha
+                </button>
+              </div>
+            </div>
+
+            {/* View Mode Switcher (Desktop) */}
             <div className="ml-auto hidden h-10 items-center rounded-full bg-[var(--bg-subtle)] p-1 lg:flex">
               <button
                 type="button"
+                aria-pressed={viewMode === "split"}
                 onClick={() => setViewMode("split")}
                 className={cn(
                   "pressable inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
@@ -281,6 +339,7 @@ function ExploreContent() {
               </button>
               <button
                 type="button"
+                aria-pressed={viewMode === "grid"}
                 onClick={() => setViewMode("grid")}
                 className={cn(
                   "pressable inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
@@ -294,6 +353,7 @@ function ExploreContent() {
               </button>
               <button
                 type="button"
+                aria-pressed={viewMode === "map"}
                 onClick={() => setViewMode("map")}
                 className={cn(
                   "pressable inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-medium",
@@ -308,17 +368,23 @@ function ExploreContent() {
             </div>
           </div>
 
-          {/* Compliance & Infrastructure Filter Chips */}
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <span className="inline-flex items-center gap-1 font-medium text-[var(--fg-subtle)]">
+          {/* Compliance & Infrastructure Filter Chips (always visible on md+, expanded on mobile) */}
+          <div
+            className={cn(
+              "flex-wrap items-center gap-2 text-xs md:flex",
+              mobileFiltersOpen ? "flex" : "hidden"
+            )}
+          >
+            <span className="inline-flex items-center gap-1 font-medium text-[var(--fg-muted)]">
               <SlidersHorizontal size={13} />
               Filters:
             </span>
             <button
               type="button"
+              aria-pressed={verifiedOnly}
               onClick={() => setVerifiedOnly((v) => !v)}
               className={cn(
-                "pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium",
+                "pressable inline-flex h-8 items-center gap-1.5 rounded-full border px-3 font-medium",
                 verifiedOnly
                   ? "border-[var(--cta)] bg-[var(--cta)] text-[var(--cta-fg)]"
                   : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
@@ -329,9 +395,10 @@ function ExploreContent() {
             </button>
             <button
               type="button"
+              aria-pressed={fireOnly}
               onClick={() => setFireOnly((v) => !v)}
               className={cn(
-                "pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium",
+                "pressable inline-flex h-8 items-center gap-1.5 rounded-full border px-3 font-medium",
                 fireOnly
                   ? "border-[var(--cta)] bg-[var(--cta)] text-[var(--cta-fg)]"
                   : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
@@ -342,9 +409,10 @@ function ExploreContent() {
             </button>
             <button
               type="button"
+              aria-pressed={nearMrt}
               onClick={() => setNearMrt((v) => !v)}
               className={cn(
-                "pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium",
+                "pressable inline-flex h-8 items-center gap-1.5 rounded-full border px-3 font-medium",
                 nearMrt
                   ? "border-[var(--cta)] bg-[var(--cta)] text-[var(--cta-fg)]"
                   : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
@@ -355,9 +423,10 @@ function ExploreContent() {
             </button>
             <button
               type="button"
+              aria-pressed={minKva >= 500}
               onClick={() => setMinKva((v) => (v === 500 ? 0 : 500))}
               className={cn(
-                "pressable inline-flex items-center gap-1.5 rounded-full border px-3 py-1.5 font-medium",
+                "pressable inline-flex h-8 items-center gap-1.5 rounded-full border px-3 font-medium",
                 minKva >= 500
                   ? "border-[var(--cta)] bg-[var(--cta)] text-[var(--cta-fg)]"
                   : "border-[var(--border)] bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
@@ -368,30 +437,52 @@ function ExploreContent() {
             </button>
 
             {zone && (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--champagne-soft)] px-3 py-1.5 font-medium text-[var(--champagne)]">
+              <span className="inline-flex h-8 items-center gap-1.5 rounded-full bg-[var(--champagne-soft)] px-3 font-medium text-[var(--champagne)]">
                 Zone: {zone}
-                <button type="button" onClick={() => setZone("")} className="underline">
-                  Clear
+                <button
+                  type="button"
+                  onClick={() => setZone("")}
+                  aria-label="Clear zone filter"
+                  className="hover:opacity-75"
+                >
+                  <X size={12} weight="bold" />
                 </button>
               </span>
+            )}
+
+            {(activeFilterCount > 0 || q.trim()) && (
+              <button
+                type="button"
+                onClick={resetAll}
+                className="pressable inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-[var(--fg-muted)] underline-offset-4 hover:text-[var(--fg)] hover:underline"
+              >
+                Clear all
+              </button>
             )}
 
             <div className="ml-auto flex items-center gap-2.5">
               <span className="tabular text-[var(--fg-muted)]">
                 {loading ? "Loading..." : `${spaces.length} spaces`}
               </span>
-              <select
-                aria-label="Sort listings"
-                value={sort}
-                onChange={(e) => setSort(e.target.value)}
-                className="rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-3 py-1.5 text-xs font-medium text-[var(--fg)]"
-              >
-                <option value="featured">Sort: Featured &amp; Verified</option>
-                <option value="price_asc">Price: Low to High</option>
-                <option value="price_desc">Price: High to Low</option>
-                <option value="area_desc">Largest Area First</option>
-                <option value="yield_desc">Highest Est. Yield</option>
-              </select>
+              <div className="relative inline-flex items-center">
+                <select
+                  aria-label="Sort listings"
+                  value={sort}
+                  onChange={(e) => setSort(e.target.value)}
+                  className="h-8 appearance-none rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] pl-3 pr-7 text-xs font-medium leading-none text-[var(--fg)]"
+                >
+                  <option value="featured">Sort: Featured &amp; Verified</option>
+                  <option value="price_asc">Price: Low to High</option>
+                  <option value="price_desc">Price: High to Low</option>
+                  <option value="area_desc">Largest Area First</option>
+                  <option value="yield_desc">Highest Est. Yield</option>
+                </select>
+                <CaretDown
+                  size={11}
+                  weight="bold"
+                  className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]"
+                />
+              </div>
             </div>
           </div>
         </div>
@@ -486,8 +577,8 @@ function ExploreContent() {
           <div
             className={cn(
               viewMode === "split"
-                ? "sticky top-[180px] hidden h-[calc(100dvh-180px)] w-[44%] border-l border-[var(--border)] lg:block"
-                : "h-[calc(100dvh-180px)] w-full"
+                ? "sticky top-[168px] hidden h-[calc(100dvh-168px)] w-[44%] border-l border-[var(--border)] lg:block"
+                : "h-[calc(100dvh-168px)] w-full"
             )}
           >
             <InteractiveCommercialMap

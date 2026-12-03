@@ -10,7 +10,12 @@ import {
   Prohibit,
   Vault,
 } from "@phosphor-icons/react";
-import { formatMoney, type CurrencyMode, type Locale } from "@/modules/i18n/format";
+import {
+  formatMoney,
+  formatStatusLabel,
+  type CurrencyMode,
+  type Locale,
+} from "@/modules/i18n/format";
 import { cn } from "@/lib/utils";
 import type { AdminDealRow } from "./types";
 
@@ -68,7 +73,7 @@ export function DealsEscrowTab({
         <div className="relative flex-1 max-w-md">
           <MagnifyingGlass
             size={15}
-            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--fg-subtle)]"
+            className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[var(--fg-muted)]"
           />
           <input
             type="search"
@@ -85,6 +90,7 @@ export function DealsEscrowTab({
             <button
               key={st}
               type="button"
+              aria-pressed={stageFilter === st}
               onClick={() => setStageFilter(st)}
               className={cn(
                 "pressable rounded-full px-3 py-1.5 text-xs font-medium transition-colors",
@@ -93,7 +99,7 @@ export function DealsEscrowTab({
                   : "bg-[var(--bg-subtle)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
               )}
             >
-              {st.replace(/_/g, " ")}
+              {st === "ALL" ? "All" : formatStatusLabel(st)}
             </button>
           ))}
         </div>
@@ -126,7 +132,7 @@ export function DealsEscrowTab({
                       </span>
                       <span
                         className={cn(
-                          "rounded-full px-2.5 py-0.5 text-[11px] font-medium",
+                          "rounded-full px-2.5 py-0.5 text-xs font-medium",
                           deal.stage === "CLOSED_WON"
                             ? "bg-[var(--emerald-soft)] text-[var(--emerald)]"
                             : deal.stage === "CANCELLED"
@@ -136,12 +142,12 @@ export function DealsEscrowTab({
                             : "bg-[var(--bg-subtle)] text-[var(--fg)]"
                         )}
                       >
-                        {deal.stage.replace(/_/g, " ")}
+                        {formatStatusLabel(deal.stage)}
                       </span>
                       {deal.escrowStatus !== "NONE" && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-0.5 text-[11px] font-medium text-[var(--fg)]">
+                        <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-2.5 py-0.5 text-xs font-medium text-[var(--fg)]">
                           <Vault size={12} />
-                          Escrow: {deal.escrowStatus}
+                          Escrow: {formatStatusLabel(deal.escrowStatus)}
                         </span>
                       )}
                     </div>
@@ -158,13 +164,13 @@ export function DealsEscrowTab({
 
                   <div className="flex flex-wrap items-center gap-4">
                     <div className="text-left lg:text-right">
-                      <div className="text-[11px] text-[var(--fg-subtle)]">
+                      <div className="text-xs text-[var(--fg-muted)]">
                         Escrow Held / Fee
                       </div>
                       <div className="tabular text-sm font-semibold text-[var(--fg)]">
                         {formatMoney(deal.escrowAmountBdt, currency, locale, false, usdRate)}
                       </div>
-                      <div className="tabular text-[11px] text-[var(--emerald)]">
+                      <div className="tabular text-xs font-medium text-[var(--emerald)]">
                         Fee: {formatMoney(deal.platformFeeBdt, currency, locale, false, usdRate)}
                       </div>
                     </div>
@@ -192,7 +198,7 @@ export function DealsEscrowTab({
                       }
                       placeholder="Add compliance or escrow settlement note..."
                       aria-label={`Escrow settlement note for ${deal.dealCode}`}
-                      className="h-9 min-w-0 flex-1 rounded-full border border-[var(--border)] bg-[var(--bg-elevated)] px-4 text-xs text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:border-[var(--fg)] focus:outline-none"
+                      className="h-10 min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-elevated)] px-3.5 py-2 text-xs text-[var(--fg)] placeholder:text-[var(--fg-subtle)] focus:border-[var(--fg)] focus:outline-none"
                     />
 
                     <div className="flex flex-wrap items-center gap-2">

@@ -32,6 +32,14 @@ interface MapProps {
   pickedCoords?: { lat: number; lng: number };
   onPickCoordinates?: (lat: number, lng: number) => void;
   showCorridorControls?: boolean;
+  allowScrollZoom?: boolean;
+}
+
+function prefersReducedMotion(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    window.matchMedia("(prefers-reduced-motion: reduce)").matches
+  );
 }
 
 export function InteractiveCommercialMap({
@@ -45,6 +53,7 @@ export function InteractiveCommercialMap({
   pickedCoords,
   onPickCoordinates,
   showCorridorControls = true,
+  allowScrollZoom = true,
 }: MapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
@@ -53,7 +62,8 @@ export function InteractiveCommercialMap({
   );
   const pickerMarkerRef = useRef<maplibregl.Marker | null>(null);
 
-  const { theme, currency, locale, areaUnit } = useApp();
+  const { theme, currency, locale, areaUnit, platformSettings } = useApp();
+  const usdRate = platformSettings.usd_exchange_rate;
   const [is3D, setIs3D] = useState(!pickerMode);
   const [showMrt, setShowMrt] = useState(true);
   const [selectedSpace, setSelectedSpace] = useState<SpaceCardItem | null>(null);
@@ -71,6 +81,7 @@ export function InteractiveCommercialMap({
       zoom: pickerMode ? 14 : initialZoom,
       pitch: is3D ? 48 : 0,
       bearing: is3D ? -14 : 0,
+      scrollZoom: allowScrollZoom,
       attributionControl: { compact: true },
     });
 
@@ -195,7 +206,7 @@ export function InteractiveCommercialMap({
     map.easeTo({
       pitch: is3D ? 50 : 0,
       bearing: is3D ? -14 : 0,
-      duration: 650,
+      duration: prefersReducedMotion() ? 0 : 500,
     });
   }, [is3D]);
 
@@ -229,7 +240,10 @@ export function InteractiveCommercialMap({
     } else {
       pickerMarkerRef.current.setLngLat([pickedCoords.lng, pickedCoords.lat]);
     }
-    map.easeTo({ center: [pickedCoords.lng, pickedCoords.lat], duration: 450 });
+    map.easeTo({
+      center: [pickedCoords.lng, pickedCoords.lat],
+      duration: prefersReducedMotion() ? 0 : 400,
+    });
   }, [mapReady, pickerMode, pickedCoords, onPickCoordinates]);
 
   useEffect(() => {
@@ -247,7 +261,7 @@ export function InteractiveCommercialMap({
         sp.boostTier === "SIGNATURE" && "is-signature",
         (hoveredSpaceId === sp.id || selectedSpace?.id === sp.id) && "is-active"
       );
-      el.textContent = formatPriceWithUnit(sp.priceAmountBdt, sp.priceUnit, currency, locale);
+      el.textContent = formatPriceWithUnit(sp.priceAmountBdt, sp.priceUnit, currency, locale, usdRate);
       el.title = `${sp.title} (${sp.zone})`;
       el.addEventListener("click", (ev) => {
         ev.stopPropagation();
@@ -257,7 +271,7 @@ export function InteractiveCommercialMap({
           center: [sp.lng, sp.lat],
           zoom: Math.max(map.getZoom(), 14),
           pitch: is3D ? 52 : 0,
-          duration: 800,
+          duration: prefersReducedMotion() ? 0 : 600,
         });
       });
 
@@ -272,6 +286,7 @@ export function InteractiveCommercialMap({
       const container = map.getContainer();
       const w = container.clientWidth;
       const h = container.clientHeight;
+      if (w === 0 || h === 0) return;
       markersRef.current.forEach(({ marker, el }) => {
         const pt = map.project(marker.getLngLat());
         const padX = Math.min(64, Math.max(40, Math.ceil(el.offsetWidth / 2) + 4));
@@ -281,14 +296,18 @@ export function InteractiveCommercialMap({
       });
     };
 
+    const rafId = window.requestAnimationFrame(syncMarkerVisibility);
     syncMarkerVisibility();
     map.on("move", syncMarkerVisibility);
     map.on("resize", syncMarkerVisibility);
+    map.on("idle", syncMarkerVisibility);
     return () => {
+      window.cancelAnimationFrame(rafId);
       map.off("move", syncMarkerVisibility);
       map.off("resize", syncMarkerVisibility);
+      map.off("idle", syncMarkerVisibility);
     };
-  }, [mapReady, spaces, currency, locale, pickerMode, is3D, onSelectSpace, hoveredSpaceId, selectedSpace]);
+  }, [mapReady, spaces, currency, locale, usdRate, pickerMode, is3D, onSelectSpace, hoveredSpaceId, selectedSpace]);
 
   useEffect(() => {
     markersRef.current.forEach(({ el }, id) => {
@@ -302,7 +321,7 @@ export function InteractiveCommercialMap({
       center: [lng, lat],
       zoom,
       pitch: is3D ? pitch : 0,
-      duration: 1100,
+      duration: prefersReducedMotion() ? 0 : 800,
     });
   }
 
@@ -324,23 +343,26 @@ export function InteractiveCommercialMap({
                 key={c.id}
                 type="button"
                 onClick={() => flyToCorridor(c.lat, c.lng, c.zoom, c.pitch)}
-                className="pressable cosmos-glass shrink-0 rounded-full px-3 py-1.5 text-[11px] font-medium text-[var(--fg)] hover:border-[var(--border-strong)] sm:px-3.5 sm:text-xs"
+                className="pressable cosmos-glass shrink-0 rounded-full px-3 py-1.5 text-xs font-medium text-[var(--fg)] hover:border-[var(--border-strong)] sm:px-3.5"
               >
-                {c.name.split(" ")[0]}
+                {locale === "bn" ? c.nameBn.split(" ")[0] : c.name.split(" ")[0]}
               </button>
             ))}
           </div>
-        ) : (
+        ) : pickerMode ? (
           <div className="pointer-events-auto cosmos-glass inline-flex items-center gap-2 self-start rounded-full px-3.5 py-1.5 text-xs font-medium text-[var(--fg)]">
             <Crosshair size={14} className="text-[var(--emerald)]" />
             <span>Click map or drag pin to lock coordinates</span>
           </div>
+        ) : (
+          <div />
         )}
 
         <div className="pointer-events-auto flex shrink-0 items-center gap-1.5 self-end sm:self-auto">
           {!pickerMode && (
             <button
               type="button"
+              aria-pressed={showMrt}
               onClick={() => setShowMrt((v) => !v)}
               className={cn(
                 "pressable cosmos-glass inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium",
@@ -355,6 +377,7 @@ export function InteractiveCommercialMap({
           )}
           <button
             type="button"
+            aria-pressed={is3D}
             onClick={() => setIs3D((v) => !v)}
             className={cn(
               "pressable cosmos-glass inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-medium",
@@ -369,7 +392,7 @@ export function InteractiveCommercialMap({
 
       {/* Selected Space Floating Gallery Map Card */}
       {selectedSpace && !pickerMode && (
-        <div className="cosmos-glass absolute bottom-4 left-4 right-4 z-20 max-w-md rounded-3xl p-3.5 shadow-2xl sm:right-auto">
+        <div className="cosmos-glass absolute bottom-4 left-4 right-4 z-20 max-w-md rounded-3xl p-3.5 shadow-[var(--shadow-float)] sm:right-auto">
           <button
             type="button"
             onClick={() => {
@@ -377,9 +400,9 @@ export function InteractiveCommercialMap({
               onSelectSpace?.(null);
             }}
             aria-label="Close map preview"
-            className="pressable absolute right-3 top-3 flex h-7 w-7 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--fg)] hover:bg-[var(--border-strong)]"
+            className="pressable absolute right-2.5 top-2.5 flex h-9 w-9 items-center justify-center rounded-full bg-[var(--bg-subtle)] text-[var(--fg)] hover:bg-[var(--border-strong)]"
           >
-            <X size={13} />
+            <X size={14} />
           </button>
 
           <div className="flex gap-3.5">
@@ -388,8 +411,8 @@ export function InteractiveCommercialMap({
               alt={selectedSpace.title}
               className="h-24 w-28 shrink-0 rounded-2xl object-cover"
             />
-            <div className="min-w-0 flex-1 pr-6">
-              <div className="flex items-center gap-1.5 text-[11px] font-medium text-[var(--fg-muted)]">
+            <div className="min-w-0 flex-1 pr-8">
+              <div className="flex items-center gap-1.5 text-xs font-medium text-[var(--fg-muted)]">
                 <MapPin size={12} className="text-[var(--emerald)]" />
                 <span className="truncate">
                   {selectedSpace.zone}, {selectedSpace.city}
@@ -407,16 +430,17 @@ export function InteractiveCommercialMap({
                     selectedSpace.priceAmountBdt,
                     selectedSpace.priceUnit,
                     currency,
-                    locale
+                    locale,
+                    usdRate
                   )}
                 </span>
-                <span className="tabular text-[11px] text-[var(--fg-muted)]">
+                <span className="tabular text-xs text-[var(--fg-muted)]">
                   {formatArea(selectedSpace.availableAreaSqft, areaUnit, locale)}
                 </span>
               </div>
               <Link
                 href={`/spaces/${selectedSpace.slug}`}
-                className="btn-pill-primary mt-2.5 px-3.5 py-1.5 text-[11px]"
+                className="btn-pill-primary mt-2.5 px-3.5 py-1.5 text-xs"
               >
                 <span>Open Space</span>
                 <ArrowRight size={12} weight="bold" />

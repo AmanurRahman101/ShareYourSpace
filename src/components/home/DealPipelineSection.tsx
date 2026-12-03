@@ -110,7 +110,7 @@ export function DealPipelineSection() {
   const ActiveIcon = current.icon;
 
   return (
-    <section className="bg-[var(--bg)] py-20 lg:py-28">
+    <section className="bg-[var(--bg)] py-14 lg:py-20">
       <div className="mx-auto max-w-[1160px] px-4 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-2xl text-center">
           <h2 className="text-3xl font-normal tracking-[-0.036em] text-[var(--fg)] sm:text-5xl">
@@ -122,15 +122,21 @@ export function DealPipelineSection() {
         </div>
 
         {/* Soft Stone Studio Pipeline Container */}
-        <div className="mt-10 rounded-[32px] border border-[var(--border)] bg-[var(--bg-card)] p-5 sm:p-8 lg:p-10">
+        <div className="mt-10 rounded-[28px] border border-[var(--border)] bg-[var(--bg-card)] p-5 sm:p-8 lg:p-10">
           {/* Horizontal Stepper Pill Bar */}
-          <div className="flex flex-wrap items-center justify-center gap-2 border-b border-[var(--border)] pb-6">
+          <div
+            role="tablist"
+            aria-label="Deal workflow stages"
+            className="flex flex-wrap items-center justify-center gap-2 border-b border-[var(--border)] pb-6"
+          >
             {STAGES.map((stage, i) => {
               const isActive = i === activeIdx;
               return (
                 <button
                   key={stage.id}
                   type="button"
+                  role="tab"
+                  aria-selected={isActive}
                   onClick={() => setActiveIdx(i)}
                   className={cn(
                     "pressable rounded-full px-4 py-2 text-xs font-medium transition-colors sm:text-[13px]",
@@ -139,22 +145,22 @@ export function DealPipelineSection() {
                       : "bg-[var(--bg-elevated)] text-[var(--fg-muted)] hover:text-[var(--fg)]"
                   )}
                 >
-                  <span className="tabular mr-1.5 opacity-65">{stage.step}</span>
+                  <span className="tabular mr-1.5 opacity-75">{stage.step}</span>
                   {stage.short}
                 </button>
               );
             })}
           </div>
 
-          {/* Blur-Crossfade Active Stage Panel */}
+          {/* Crisp Compositor-Only Active Stage Panel */}
           <div className="pt-8">
-            <AnimatePresence mode="wait">
+            <AnimatePresence mode="sync">
               <motion.div
                 key={current.id}
-                initial={reduce ? false : { opacity: 0, y: 8, filter: "blur(4px)" }}
-                animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
-                exit={reduce ? undefined : { opacity: 0, y: -6, filter: "blur(4px)" }}
-                transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
+                initial={reduce ? false : { opacity: 0, y: 6 }}
+                animate={{ opacity: 1, y: 0 }}
+                exit={reduce ? undefined : { opacity: 0 }}
+                transition={{ duration: 0.18, ease: [0.22, 1, 0.36, 1] }}
                 className="grid grid-cols-1 items-center gap-8 lg:grid-cols-12"
               >
                 <div className="lg:col-span-7">
@@ -199,11 +205,11 @@ export function DealPipelineSection() {
         </div>
 
         {/* Quiet Monochrome Ecosystem Trust Row */}
-        <div className="mt-20 text-center">
+        <div className="mt-16 text-center">
           <p className="text-xs font-medium text-[var(--fg-muted)]">
             Trusted infrastructure for Bangladesh&apos;s commercial teams
           </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-sm font-medium text-[var(--fg-subtle)]">
+          <div className="mt-5 flex flex-wrap items-center justify-center gap-x-8 gap-y-3 text-sm font-medium text-[var(--fg-muted)]">
             {ECOSYSTEM_TRUST.map((label) => (
               <span key={label}>{label}</span>
             ))}

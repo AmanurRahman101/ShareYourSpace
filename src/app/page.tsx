@@ -29,7 +29,11 @@ export default async function HomePage() {
   return (
     <div className="bg-[var(--bg)]">
       {/* 1. Scattered Constellation Hero + Scroll-Scaling Window */}
-      <HeroSection featuredCount={5} verifiedCount={verifiedCount} />
+      <HeroSection
+        featuredCount={5}
+        verifiedCount={verifiedCount}
+        totalCount={activeSpaces.length}
+      />
 
       {/* 2. Warm Taupe 3-Frame Gallery Corridor Stage */}
       <CorridorPanSection />
